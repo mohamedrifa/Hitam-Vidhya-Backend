@@ -21,7 +21,7 @@ const transporter = nodemailer.createTransport({
 const sendEmail = async (to, subject, html) => {
   try {
     await transporter.sendMail({
-      from: `"Your App" <${process.env.NOREPLY_EMAIL}>`,
+      from: ` Your <${process.env.NOREPLY_EMAIL}>`,
       to,
       subject,
       html
@@ -355,6 +355,9 @@ const login = async (req, res) => {
 const forgotPassword = async (req, res) => {
   try {
     const { email } = req.body;
+
+   
+    
     
     if (!email) {
       return res.status(400).json({
@@ -556,9 +559,11 @@ const changePassword = async (req, res) => {
 // Get current user
 const getCurrentUser = async (req, res) => {
   try {
-    const userId = req.user.userId; // From auth middleware
+    const {_id} = req.user; 
+ 
     
-    const user = await User.findById(userId).select('-password');
+    
+    const user = await User.findById(_id).select('-password');
     if (!user) {
       return res.status(404).json({
         success: false,
