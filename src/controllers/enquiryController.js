@@ -5,15 +5,18 @@ const Enquiry = require('../models/enquiry');
 // @route   POST /api/enquiries
 // @access  Public
 const createEnquiry = async (req, res) => {
-  const { name, email, mobile, courseID, courseName, callbackDateTime, comments } = req.body;
+  const { name, email, mobile, courseId, courseName, date, comments } = req.body;
+
+  console.log(req.body);
+  
 
   const enquiry = await Enquiry.create({
     name,
     email,
     mobile,
-    courseID,
+    courseID:courseId,
     courseName,
-    callbackDateTime,
+    date,
     comments,
     status: 'enquired'
   });

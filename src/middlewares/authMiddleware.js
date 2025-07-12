@@ -5,10 +5,6 @@ const authenticate = async (req, res, next) => {
   try {
     // Get token from header
     const token = req.header('Authorization')?.replace('Bearer ', '');
-
-  
-    
-    
     if (!token) {
       return res.status(401).json({ 
         success: false,
@@ -17,7 +13,6 @@ const authenticate = async (req, res, next) => {
       });
     }
 
-    // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     
     // Find user and check if token is still valid

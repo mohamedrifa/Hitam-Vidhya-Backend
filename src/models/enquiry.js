@@ -22,7 +22,7 @@ const enquirySchema = new mongoose.Schema({
     type: String,
     required: true
   },
-  callbackDateTime: {
+  date: {
     type: Date,
     required: true
   },

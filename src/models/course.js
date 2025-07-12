@@ -22,6 +22,10 @@ const courseSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  category:{
+    type:String,
+    default:"NON IT"
+  },
   duration: {
     type: String,
     required: true
