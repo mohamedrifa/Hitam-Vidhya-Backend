@@ -1,0 +1,158 @@
+
+const Course = require('../models/course');
+
+// @desc    Create a new course
+// @route   POST /api/courses
+// @access  Private/Admin
+const createCourse = async (req, res) => {
+  const {
+    name,
+    fees,
+    type,
+    discount,
+    course_level,
+    duration,
+    days_left,
+    ratings,
+    description,
+    template_image
+  } = req.body;
+
+  const courseExists = await Course.findOne({ name });
+
+  if (courseExists) {
+    res.status(400);
+    throw new Error('Course already exists');
+  }
+
+  const course = await Course.create({
+    name,
+    fees,
+    type,
+    discount,
+    course_level,
+    duration,
+    days_left,
+    ratings,
+    description,
+    template_image
+  });
+
+  res.status(201).json(course);
+};
+
+// @desc    Get all courses
+// @route   GET /api/courses
+// @access  Public
+const getCourses = async (req, res) => {
+  const { page = 1, limit = 10, search, sortField = 'createdAt', sortOrder = 'desc', type, level } = req.query;
+
+  let query = {};
+
+  // Search filter
+  if (search) {
+    query.name = { $regex: search, $options: 'i' };
+  }
+
+  // Type filter
+  if (type) {
+    query.type = type;
+  }
+
+  // Level filter
+  if (level) {
+    query.course_level = level;
+  }
+
+  const sort = {};
+  if (sortField) {
+    sort[sortField] = sortOrder === 'desc' ? -1 : 1;
+  }
+
+  const options = {
+    page: parseInt(page),
+    limit: parseInt(limit),
+    sort
+  };
+
+  const courses = await Course.paginate(query, options);
+
+  // Add pagination metadata
+  const response = {
+    success: true,
+    data: courses.docs,
+    pagination: {
+      totalDocs: courses.totalDocs,
+      limit: courses.limit,
+      totalPages: courses.totalPages,
+      page: courses.page,
+      pagingCounter: courses.pagingCounter,
+      hasPrevPage: courses.hasPrevPage,
+      hasNextPage: courses.hasNextPage,
+      prevPage: courses.prevPage,
+      nextPage: courses.nextPage
+    }
+  };
+
+  res.json(response);
+};
+
+const getCourseById = async (req, res) => {
+  const course = await Course.findById(req.params.id);
+
+  if (course) {
+    res.json(course);
+  } else {
+    res.status(404);
+    throw new Error('Course not found');
+  }
+};
+
+// @desc    Update a course
+// @route   PUT /api/courses/:id
+// @access  Private/Admin
+const updateCourse = async (req, res) => {
+  const course = await Course.findById(req.params.id);
+
+  if (course) {
+    course.name = req.body.name || course.name;
+    course.fees = req.body.fees || course.fees;
+    course.type = req.body.type || course.type;
+    course.discount = req.body.discount || course.discount;
+    course.course_level = req.body.course_level || course.course_level;
+    course.duration = req.body.duration || course.duration;
+    course.days_left = req.body.days_left || course.days_left;
+    course.ratings = req.body.ratings || course.ratings;
+    course.description = req.body.description || course.description;
+    course.template_image = req.body.template_image || course.template_image;
+
+    const updatedCourse = await course.save();
+    res.json(updatedCourse);
+  } else {
+    res.status(404);
+    throw new Error('Course not found');
+  }
+};
+
+// @desc    Delete a course
+// @route   DELETE /api/courses/:id
+// @access  Private/Admin
+const deleteCourse = async (req, res) => {
+  const course = await Course.findById(req.params.id);
+
+  if (course) {
+    await course.remove();
+    res.json({ message: 'Course removed' });
+  } else {
+    res.status(404);
+    throw new Error('Course not found');
+  }
+};
+
+module.exports = {
+  createCourse,
+  getCourses,
+  getCourseById,
+  updateCourse,
+  deleteCourse
+};
