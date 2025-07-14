@@ -1,5 +1,33 @@
-
 const Enquiry = require('../models/enquiry');
+const nodemailer = require('nodemailer');
+require("dotenv").config()
+
+// 🔐 Email Transporter
+const transporter = nodemailer.createTransport({
+  host: 'smtp.hitamvidhya.com', 
+  port: 465,
+  secure: true,
+  auth: {
+    user: process.env.INFO_MAIL,
+    pass: process.env.INFO_PASS,
+  },
+});
+
+// 📧 Send Email Utility
+const sendEmail = async (to, subject, html) => {
+  try {
+    await transporter.sendMail({
+      from: `HITAM VIDHYA <${process.env.INFO_MAIL}>`,
+      to,
+      subject,
+      html,
+    });
+    return true;
+  } catch (error) {
+    console.error('❌ Email sending failed:', error);
+    return false;
+  }
+};
 
 // @desc    Create a new enquiry
 // @route   POST /api/enquiries
@@ -7,37 +35,64 @@ const Enquiry = require('../models/enquiry');
 const createEnquiry = async (req, res) => {
   const { name, email, mobile, courseId, courseName, date, comments } = req.body;
 
-  console.log(req.body);
-  
+  try {
+    const enquiry = await Enquiry.create({
+      name,
+      email,
+      mobile,
+      courseID: courseId,
+      courseName,
+      date,
+      comments,
+      status: 'enquired',
+    });
 
-  const enquiry = await Enquiry.create({
-    name,
-    email,
-    mobile,
-    courseID:courseId,
-    courseName,
-    date,
-    comments,
-    status: 'enquired'
-  });
+    const subjectToTeam = `New Course Enquiry – ${courseName}`;
+    const subjectToApplicant = `Thank you for your enquiry about ${courseName}`;
 
-  res.status(201).json(enquiry);
+    const teamMessage = `
+      <h3>📩 New Enquiry Received</h3>
+      <p><strong>Name:</strong> ${name}</p>
+      <p><strong>Email:</strong> ${email}</p>
+      <p><strong>Mobile:</strong> ${mobile}</p>
+      <p><strong>Course:</strong> ${courseName}</p>
+      <p><strong>Course ID:</strong> ${courseId}</p>
+      <p><strong>Date:</strong> ${date}</p>
+      <p><strong>Comments:</strong> ${comments}</p>
+    `;
+
+    const applicantMessage = `
+      <h3>Hello ${name},</h3>
+      <p>Thank you for your enquiry regarding <strong>${courseName}</strong>.</p>
+      <p>Our admissions team will get in touch with you shortly.</p>
+      <hr>
+      <p><strong>Your Submitted Info:</strong></p>
+      <ul>
+        <li>📞 ${mobile}</li>
+        <li>📧 ${email}</li>
+        <li>📅 Preferred Date: ${date}</li>
+      </ul>
+      <p>Warm regards,<br/>HITAM Vidhya Team</p>
+    `;
+
+    await sendEmail(process.env.INFO_MAIL, subjectToTeam, teamMessage);
+    await sendEmail(email, subjectToApplicant, applicantMessage);
+
+    res.status(201).json({ success: true, enquiry });
+  } catch (error) {
+    console.error('❌ Error creating enquiry:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
 };
 
-// @desc    Get all enquiries with filters
+// @desc    Get all enquiries with filters and pagination
 // @route   GET /api/enquiries
 // @access  Private/Admin
 const getEnquiries = async (req, res) => {
   const { status, startDate, endDate, page = 1, limit = 10 } = req.query;
 
-  let query = {};
-  
-  // Status filter
-  if (status) {
-    query.status = status;
-  }
-
-  // Date range filter
+  const query = {};
+  if (status) query.status = status;
   if (startDate && endDate) {
     query.createdAt = {
       $gte: new Date(startDate),
@@ -64,11 +119,7 @@ const updateEnquiryStatus = async (req, res) => {
   const { status } = req.body;
 
   const enquiry = await Enquiry.findById(req.params.id);
-
-  if (!enquiry) {
-    res.status(404);
-    throw new Error('Enquiry not found');
-  }
+  if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
 
   enquiry.status = status;
   const updatedEnquiry = await enquiry.save();
@@ -81,59 +132,37 @@ const updateEnquiryStatus = async (req, res) => {
 // @access  Private/Admin
 const deleteEnquiry = async (req, res) => {
   const enquiry = await Enquiry.findById(req.params.id);
+  if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
 
-  if (!enquiry) {
-    res.status(404);
-    throw new Error('Enquiry not found');
-  }
-
-  await enquiry.remove();
+  await enquiry.deleteOne();
 
   res.json({ message: 'Enquiry removed' });
 };
 
-// @desc    Get enquiry statistics
+// @desc    Get enquiry stats (total, monthly, weekly, by status)
 // @route   GET /api/enquiries/stats
 // @access  Private/Admin
 const getEnquiryStats = async (req, res) => {
-  // Current month stats
-  const currentMonthStart = new Date();
-  currentMonthStart.setDate(1);
-  currentMonthStart.setHours(0, 0, 0, 0);
+  const currentDate = new Date();
 
-  const currentMonthEnd = new Date();
-  currentMonthEnd.setMonth(currentMonthEnd.getMonth() + 1);
-  currentMonthEnd.setDate(0);
-  currentMonthEnd.setHours(23, 59, 59, 999);
+  const monthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+  const monthEnd = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0, 23, 59, 59);
 
-  // Current week stats
-  const currentWeekStart = new Date();
-  currentWeekStart.setDate(currentWeekStart.getDate() - currentWeekStart.getDay());
-  currentWeekStart.setHours(0, 0, 0, 0);
+  const weekStart = new Date(currentDate);
+  weekStart.setDate(currentDate.getDate() - currentDate.getDay());
+  weekStart.setHours(0, 0, 0, 0);
 
-  const currentWeekEnd = new Date();
-  currentWeekEnd.setDate(currentWeekStart.getDate() + 6);
-  currentWeekEnd.setHours(23, 59, 59, 999);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekStart.getDate() + 6);
+  weekEnd.setHours(23, 59, 59, 999);
 
-  // All time stats
-  const [totalEnquiries, monthlyEnquiries, weeklyEnquiries] = await Promise.all([
+  const [total, monthly, weekly, statusCounts] = await Promise.all([
     Enquiry.countDocuments(),
-    Enquiry.countDocuments({
-      createdAt: { $gte: currentMonthStart, $lte: currentMonthEnd }
-    }),
-    Enquiry.countDocuments({
-      createdAt: { $gte: currentWeekStart, $lte: currentWeekEnd }
-    })
-  ]);
-
-  // Status counts
-  const statusCounts = await Enquiry.aggregate([
-    {
-      $group: {
-        _id: '$status',
-        count: { $sum: 1 }
-      }
-    }
+    Enquiry.countDocuments({ createdAt: { $gte: monthStart, $lte: monthEnd } }),
+    Enquiry.countDocuments({ createdAt: { $gte: weekStart, $lte: weekEnd } }),
+    Enquiry.aggregate([
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ])
   ]);
 
   const statusStats = {};
@@ -142,9 +171,9 @@ const getEnquiryStats = async (req, res) => {
   });
 
   res.json({
-    totalEnquiries,
-    monthlyEnquiries,
-    weeklyEnquiries,
+    totalEnquiries: total,
+    monthlyEnquiries: monthly,
+    weeklyEnquiries: weekly,
     statusStats
   });
 };
