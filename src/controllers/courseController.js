@@ -47,7 +47,16 @@ const createCourse = async (req, res) => {
 // @route   GET /api/courses
 // @access  Public
 const getCourses = async (req, res) => {
-  const { page = 1, limit = 10, search, sortField = 'createdAt', sortOrder = 'desc', type, level } = req.query;
+  const {
+    page = 1,
+    limit = 10,
+    search,
+    sortField = 'createdAt',
+    sortOrder = 'desc',
+    type,
+    level,
+    category // ✅ added category support
+  } = req.query;
 
   let query = {};
 
@@ -66,6 +75,12 @@ const getCourses = async (req, res) => {
     query.course_level = level;
   }
 
+  // ✅ Category filter
+  if (category) {
+    query.category = category;
+  }
+
+  // Sort options
   const sort = {};
   if (sortField) {
     sort[sortField] = sortOrder === 'desc' ? -1 : 1;
@@ -74,30 +89,33 @@ const getCourses = async (req, res) => {
   const options = {
     page: parseInt(page),
     limit: parseInt(limit),
-    sort
+    sort,
   };
 
-  const courses = await Course.paginate(query, options);
+  try {
+    const courses = await Course.paginate(query, options);
 
-  // Add pagination metadata
-  const response = {
-    success: true,
-    data: courses.docs,
-    pagination: {
-      totalDocs: courses.totalDocs,
-      limit: courses.limit,
-      totalPages: courses.totalPages,
-      page: courses.page,
-      pagingCounter: courses.pagingCounter,
-      hasPrevPage: courses.hasPrevPage,
-      hasNextPage: courses.hasNextPage,
-      prevPage: courses.prevPage,
-      nextPage: courses.nextPage
-    }
-  };
-
-  res.json(response);
+    res.json({
+      success: true,
+      data: courses.docs,
+      pagination: {
+        totalDocs: courses.totalDocs,
+        limit: courses.limit,
+        totalPages: courses.totalPages,
+        page: courses.page,
+        pagingCounter: courses.pagingCounter,
+        hasPrevPage: courses.hasPrevPage,
+        hasNextPage: courses.hasNextPage,
+        prevPage: courses.prevPage,
+        nextPage: courses.nextPage
+      }
+    });
+  } catch (error) {
+    console.error("Error fetching courses:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
 };
+
 
 const getCourseById = async (req, res) => {
   const course = await Course.findById(req.params.id);
