@@ -152,40 +152,54 @@ const deleteEnquiry = async(req, res) => {
 // @desc    Get enquiry stats (total, monthly, weekly, by status)
 // @route   GET /api/enquiries/stats
 // @access  Private/Admin
-const getEnquiryStats = async(req, res) => {
-    const currentDate = new Date();
+const getEnquiryStats = async (req, res) => {
+  const now = new Date();
 
-    const monthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
-    const monthEnd = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0, 23, 59, 59);
+  // This month
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
-    const weekStart = new Date(currentDate);
-    weekStart.setDate(currentDate.getDate() - currentDate.getDay());
-    weekStart.setHours(0, 0, 0, 0);
+  // Last month
+  const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
 
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekStart.getDate() + 6);
-    weekEnd.setHours(23, 59, 59, 999);
+  // This week
+  const startOfWeek = new Date(now);
+  startOfWeek.setDate(now.getDate() - now.getDay());
+  startOfWeek.setHours(0, 0, 0, 0);
+  const endOfWeek = new Date(startOfWeek);
+  endOfWeek.setDate(startOfWeek.getDate() + 6);
+  endOfWeek.setHours(23, 59, 59, 999);
 
-    const [total, monthly, weekly, statusCounts] = await Promise.all([
-        Enquiry.countDocuments(),
-        Enquiry.countDocuments({ createdAt: { $gte: monthStart, $lte: monthEnd } }),
-        Enquiry.countDocuments({ createdAt: { $gte: weekStart, $lte: weekEnd } }),
-        Enquiry.aggregate([
-            { $group: { _id: '$status', count: { $sum: 1 } } }
-        ])
+  try {
+    const [
+      totalEnquiriesThisMonth,
+      weeklyEnquiries,
+      enrolledCount,
+      notInterestedCount,
+      currentMonthEnrolled,
+      lastMonthEnrolled
+    ] = await Promise.all([
+      Enquiry.countDocuments({ createdAt: { $gte: startOfMonth, $lte: endOfMonth } }),
+      Enquiry.countDocuments({ createdAt: { $gte: startOfWeek, $lte: endOfWeek } }),
+      Enquiry.countDocuments({ status: 'enrolled' }),
+      Enquiry.countDocuments({ status: 'not_interested' }),
+      Enquiry.countDocuments({ status: 'enrolled', createdAt: { $gte: startOfMonth, $lte: endOfMonth } }),
+      Enquiry.countDocuments({ status: 'enrolled', createdAt: { $gte: startOfLastMonth, $lte: endOfLastMonth } }),
     ]);
 
-    const statusStats = {};
-    statusCounts.forEach(stat => {
-        statusStats[stat._id] = stat.count;
-    });
-
     res.json({
-        totalEnquiries: total,
-        monthlyEnquiries: monthly,
-        weeklyEnquiries: weekly,
-        statusStats
+      totalEnquiriesThisMonth,
+      weeklyEnquiries,
+      enrolledCount,
+      notInterestedCount,
+      currentMonthEnrolled,
+      lastMonthEnrolled
     });
+  } catch (error) {
+    console.error('Error fetching enquiry stats:', error);
+    res.status(500).json({ error: 'Failed to fetch enquiry stats' });
+  }
 };
 
 module.exports = {
