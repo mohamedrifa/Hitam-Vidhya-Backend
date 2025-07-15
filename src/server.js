@@ -8,6 +8,8 @@ const authRoute = require('./router/authRouter');
 const enquiryRoute = require('./router/enquiryRoutes');
 const courseRoute = require('./router/courseRoutes');
 const imagekitRoutes = require('./router/imagekit');
+const studentRroute=require('./router/studentRoutes')
+const paymentRoute=require("./router/paymentRoutes")
 
 
 app.use(express.json());
@@ -17,6 +19,8 @@ app.use('/api/auth', authRoute);
 app.use('/api/courses', courseRoute);
 app.use('/api/enquiries', enquiryRoute);
 app.use('/api/imagekit', imagekitRoutes);
+app.use('/api/enrol', studentRroute);
+app.use('/api/create-order',paymentRoute );
 
 
 connectDB();
