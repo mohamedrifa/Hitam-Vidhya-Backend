@@ -29,6 +29,9 @@ const enquirySchema = new mongoose.Schema({
     comments: {
         type: String
     },
+    time:{
+        type:String
+    },
     status: {
         type: String,
         enum: ['enquired', 'interested', 'not_interested', 'enrolled'],

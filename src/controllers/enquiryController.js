@@ -33,7 +33,7 @@ const sendEmail = async(to, subject, html) => {
 // @route   POST /api/enquiries
 // @access  Public
 const createEnquiry = async(req, res) => {
-    const { name, email, mobile, courseId, courseName, date, comments } = req.body;
+    const { name, email, mobile, courseId, courseName, date, comments,time } = req.body;
 
     try {
         const enquiry = await Enquiry.create({
@@ -43,6 +43,7 @@ const createEnquiry = async(req, res) => {
             courseID: courseId,
             courseName,
             date,
+            time,
             comments,
             status: 'enquired',
         });
@@ -58,6 +59,7 @@ const createEnquiry = async(req, res) => {
       <p><strong>Course:</strong> ${courseName}</p>
       <p><strong>Course ID:</strong> ${courseId}</p>
       <p><strong>Date:</strong> ${date}</p>
+      <p><strong>Time:</strong> ${time}</p>
       <p><strong>Comments:</strong> ${comments}</p>
     `;
 
@@ -70,7 +72,7 @@ const createEnquiry = async(req, res) => {
       <ul>
         <li>📞 ${mobile}</li>
         <li>📧 ${email}</li>
-        <li>📅 Preferred Date: ${date}</li>
+        <li>📅 Preferred Date: ${date , time}</li>
       </ul>
       <p>Warm regards,<br/>HITAM Vidhya Team</p>
     `;
