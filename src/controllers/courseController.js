@@ -135,6 +135,7 @@ const updateCourse = async (req, res) => {
   const course = await Course.findById(req.params.id);
 
   if (course) {
+    course.category=req.body.category || course.category;
     course.name = req.body.name || course.name;
     course.fees = req.body.fees || course.fees;
     course.type = req.body.type || course.type;
@@ -161,7 +162,7 @@ const deleteCourse = async (req, res) => {
   const course = await Course.findById(req.params.id);
 
   if (course) {
-    await course.remove();
+    await course.deleteOne();
     res.json({ message: 'Course removed' });
   } else {
     res.status(404);
