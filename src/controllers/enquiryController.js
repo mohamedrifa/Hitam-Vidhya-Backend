@@ -72,7 +72,8 @@ const createEnquiry = async(req, res) => {
       <ul>
         <li>📞 ${mobile}</li>
         <li>📧 ${email}</li>
-        <li>📅 Preferred Date: ${date , time}</li>
+        <li>📅 Preferred Date: ${date}</li>
+        <li>📅 Preferred Date: ${time}</li>
       </ul>
       <p>Warm regards,<br/>HITAM Vidhya Team</p>
     `;
@@ -92,11 +93,12 @@ const createEnquiry = async(req, res) => {
 // @access  Private/Admin
 const getEnquiries = async(req, res) => {
     const { status, startDate, endDate, page = 1, limit = 10 } = req.query;
+    
 
     const query = {};
     if (status) query.status = status;
     if (startDate && endDate) {
-        query.createdAt = {
+        query.date = {
             $gte: new Date(startDate),
             $lte: new Date(endDate)
         };
