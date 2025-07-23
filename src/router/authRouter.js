@@ -22,7 +22,7 @@ router.post('/login', login);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
 
-// Protected routes
+
 router.get('/user', authenticate, getCurrentUser);
 router.post('/change-password', authenticate, changePassword);
 
