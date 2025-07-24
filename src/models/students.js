@@ -52,7 +52,6 @@ const studentSchema = new mongoose.Schema({
   },
 
 
-  
   password: { type: String, required: true },
   courseID: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
   courseName: String,
