@@ -6,7 +6,7 @@ const generateEnrolmentId = require('../utils/enrolmentId');
 const bcrypt = require('bcryptjs');
 const User = require('../models/user');
 
-const EnrolledCourse = require('../models/enrolledCourse');
+const EnrolledCourse = require('../models/entrolledCourse');
 const { v4: uuidv4 } = require('uuid');
 
 
