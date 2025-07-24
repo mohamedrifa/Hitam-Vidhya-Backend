@@ -18,10 +18,9 @@ const authenticate = async (req, res, next) => {
     // Find user and check if token is still valid
     const user = await User.findOne({
       _id: decoded.userId,
-      isVerified: true
+       isVerified: true
     });
-
-    if (!user) {
+     if (!user) {
       return res.status(401).json({
         success: false,
         message: 'User not found or not verified',

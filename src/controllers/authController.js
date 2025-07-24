@@ -37,12 +37,89 @@ const generateOTP = () => {
   return Math.floor(100000 + Math.random() * 900000).toString();
 };
 
-// Register with OTP
+// // Register with OTP
+// const register = async (req, res) => {
+//   try {
+//     const { name, email, password } = req.body;
+    
+//     // Check if user exists
+//     const existingUser = await User.findOne({ email });
+//     if (existingUser) {
+//       return res.status(400).json({ 
+//         success: false,
+//         message: 'User already exists',
+//         code: 'USER_EXISTS'
+//       });
+//     }
+    
+//     // Hash password
+//     const hashedPassword = await bcrypt.hash(password, 12);
+    
+//     // Create user (not verified yet)
+//     const user = new User({
+//       name,
+//       email,
+//       password: hashedPassword
+//     });
+    
+//     await user.save();
+    
+//     // Generate OTP
+//     const otp = generateOTP();
+//     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+    
+//     // Store OTP
+//     const otpRecord = new OTP({
+//       email,
+//       otp,
+//       expiresAt
+//     });
+    
+//     await otpRecord.save();
+    
+//     // Send OTP email
+//     const emailSent = await sendEmail(
+//       email,
+//       'Your Verification OTP',
+//       `
+//         <h1>Email Verification</h1>
+//         <p>Your OTP code is: <strong>${otp}</strong></p>
+//         <p>This code will expire in 10 minutes.</p>
+//       `
+//     );
+
+//     if (!emailSent) {
+//       return res.status(500).json({
+//         success: false,
+//         message: 'Failed to send OTP email',
+//         code: 'EMAIL_FAILED'
+//       });
+//     }
+    
+//     res.status(201).json({ 
+//       success: true,
+//       message: 'User registered. Please check your email for OTP.',
+//       data: {
+//         id: user._id,
+//         email: user.email
+//       }
+//     });
+//   } catch (error) {
+//     console.error('Registration error:', error);
+//     res.status(500).json({
+//       success: false,
+//       message: 'Server error',
+//       code: 'SERVER_ERROR'
+//     });
+//   }
+// }; 
+
+// Register without OTP
 const register = async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    
-    // Check if user exists
+
+    // Check if user already exists
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       return res.status(400).json({ 
@@ -51,54 +128,24 @@ const register = async (req, res) => {
         code: 'USER_EXISTS'
       });
     }
-    
+
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
-    
-    // Create user (not verified yet)
+
+    // Create and save the user directly (no OTP verification)
     const user = new User({
       name,
       email,
-      password: hashedPassword
+      password: hashedPassword,
+      // you may want to set a verified flag as true here if your schema has one
+      // e.g. verified: true
     });
-    
-    await user.save();
-    
-    // Generate OTP
-    const otp = generateOTP();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-    
-    // Store OTP
-    const otpRecord = new OTP({
-      email,
-      otp,
-      expiresAt
-    });
-    
-    await otpRecord.save();
-    
-    // Send OTP email
-    const emailSent = await sendEmail(
-      email,
-      'Your Verification OTP',
-      `
-        <h1>Email Verification</h1>
-        <p>Your OTP code is: <strong>${otp}</strong></p>
-        <p>This code will expire in 10 minutes.</p>
-      `
-    );
 
-    if (!emailSent) {
-      return res.status(500).json({
-        success: false,
-        message: 'Failed to send OTP email',
-        code: 'EMAIL_FAILED'
-      });
-    }
-    
-    res.status(201).json({ 
+    await user.save();
+
+    res.status(201).json({
       success: true,
-      message: 'User registered. Please check your email for OTP.',
+      message: 'User registered successfully.',
       data: {
         id: user._id,
         email: user.email
@@ -114,170 +161,171 @@ const register = async (req, res) => {
   }
 };
 
-// Verify OTP
-const verifyOTP = async (req, res) => {
-  try {
-    const { email, otp } = req.body;
-    
-    if (!email || !otp) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email and OTP are required',
-        code: 'EMAIL_OTP_REQUIRED'
-      });
-    }
-    
-    // Find user
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found',
-        code: 'USER_NOT_FOUND'
-      });
-    }
-    
-    // Check if already verified
-    if (user.isVerified) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email is already verified',
-        code: 'ALREADY_VERIFIED'
-      });
-    }
-    
-    // Find valid OTP
-    const otpRecord = await OTP.findOne({ 
-      email, 
-      otp,
-      expiresAt: { $gt: new Date() }
-    });
-    
-    if (!otpRecord) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid or expired OTP',
-        code: 'INVALID_OTP'
-      });
-    }
-    
-    // Mark user as verified
-    user.isVerified = true;
-    await user.save();
-    
-    // Delete the OTP record (though TTL will handle it)
-    await OTP.deleteOne({ _id: otpRecord._id });
-    
-    // Generate auth token
-    const authToken = jwt.sign(
-      { userId: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: '1h' }
-    );
-    
-    res.json({ 
-      success: true,
-      message: 'Email verified successfully',
-      data: {
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          isVerified: user.isVerified
-        },
-        token: authToken
-      }
-    });
-  } catch (error) {
-    console.error('OTP verification error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error',
-      code: 'SERVER_ERROR'
-    });
-  }
-};
 
-// Resend OTP
-const resendOTP = async (req, res) => {
-  try {
-    const { email } = req.body;
+// // Verify OTP
+// const verifyOTP = async (req, res) => {
+//   try {
+//     const { email, otp } = req.body;
     
-    if (!email) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email is required',
-        code: 'EMAIL_REQUIRED'
-      });
-    }
+//     if (!email || !otp) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'Email and OTP are required',
+//         code: 'EMAIL_OTP_REQUIRED'
+//       });
+//     }
     
-    // Find user
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found',
-        code: 'USER_NOT_FOUND'
-      });
-    }
+//     // Find user
+//     const user = await User.findOne({ email });
+//     if (!user) {
+//       return res.status(404).json({
+//         success: false,
+//         message: 'User not found',
+//         code: 'USER_NOT_FOUND'
+//       });
+//     }
     
-    // Check if already verified
-    if (user.isVerified) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email is already verified',
-        code: 'ALREADY_VERIFIED'
-      });
-    }
+//     // Check if already verified
+//     if (user.isVerified) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'Email is already verified',
+//         code: 'ALREADY_VERIFIED'
+//       });
+//     }
     
-    // Delete any existing OTPs for this email
-    await OTP.deleteMany({ email });
+//     // Find valid OTP
+//     const otpRecord = await OTP.findOne({ 
+//       email, 
+//       otp,
+//       expiresAt: { $gt: new Date() }
+//     });
     
-    // Generate new OTP
-    const otp = generateOTP();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+//     if (!otpRecord) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'Invalid or expired OTP',
+//         code: 'INVALID_OTP'
+//       });
+//     }
     
-    // Store OTP
-    const otpRecord = new OTP({
-      email,
-      otp,
-      expiresAt
-    });
+//     // Mark user as verified
+//     user.isVerified = true;
+//     await user.save();
     
-    await otpRecord.save();
+//     // Delete the OTP record (though TTL will handle it)
+//     await OTP.deleteOne({ _id: otpRecord._id });
     
-    // Send OTP email
-    const emailSent = await sendEmail(
-      email,
-      'Your New Verification OTP',
-      `
-        <h1>Email Verification</h1>
-        <p>Your new OTP code is: <strong>${otp}</strong></p>
-        <p>This code will expire in 10 minutes.</p>
-      `
-    );
+//     // Generate auth token
+//     const authToken = jwt.sign(
+//       { userId: user._id },
+//       process.env.JWT_SECRET,
+//       { expiresIn: '1h' }
+//     );
+    
+//     res.json({ 
+//       success: true,
+//       message: 'Email verified successfully',
+//       data: {
+//         user: {
+//           id: user._id,
+//           name: user.name,
+//           email: user.email,
+//           isVerified: user.isVerified
+//         },
+//         token: authToken
+//       }
+//     });
+//   } catch (error) {
+//     console.error('OTP verification error:', error);
+//     res.status(500).json({
+//       success: false,
+//       message: 'Server error',
+//       code: 'SERVER_ERROR'
+//     });
+//   }
+// };
 
-    if (!emailSent) {
-      return res.status(500).json({
-        success: false,
-        message: 'Failed to send OTP email',
-        code: 'EMAIL_FAILED'
-      });
-    }
+// // Resend OTP
+// const resendOTP = async (req, res) => {
+//   try {
+//     const { email } = req.body;
     
-    res.json({
-      success: true,
-      message: 'New OTP sent successfully'
-    });
-  } catch (error) {
-    console.error('Resend OTP error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error',
-      code: 'SERVER_ERROR'
-    });
-  }
-};
+//     if (!email) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'Email is required',
+//         code: 'EMAIL_REQUIRED'
+//       });
+//     }
+    
+//     // Find user
+//     const user = await User.findOne({ email });
+//     if (!user) {
+//       return res.status(404).json({
+//         success: false,
+//         message: 'User not found',
+//         code: 'USER_NOT_FOUND'
+//       });
+//     }
+    
+//     // Check if already verified
+//     if (user.isVerified) {
+//       return res.status(400).json({
+//         success: false,
+//         message: 'Email is already verified',
+//         code: 'ALREADY_VERIFIED'
+//       });
+//     }
+    
+//     // Delete any existing OTPs for this email
+//     await OTP.deleteMany({ email });
+    
+//     // Generate new OTP
+//     const otp = generateOTP();
+//     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+    
+//     // Store OTP
+//     const otpRecord = new OTP({
+//       email,
+//       otp,
+//       expiresAt
+//     });
+    
+//     await otpRecord.save();
+    
+//     // Send OTP email
+//     const emailSent = await sendEmail(
+//       email,
+//       'Your New Verification OTP',
+//       `
+//         <h1>Email Verification</h1>
+//         <p>Your new OTP code is: <strong>${otp}</strong></p>
+//         <p>This code will expire in 10 minutes.</p>
+//       `
+//     );
+
+//     if (!emailSent) {
+//       return res.status(500).json({
+//         success: false,
+//         message: 'Failed to send OTP email',
+//         code: 'EMAIL_FAILED'
+//       });
+//     }
+    
+//     res.json({
+//       success: true,
+//       message: 'New OTP sent successfully'
+//     });
+//   } catch (error) {
+//     console.error('Resend OTP error:', error);
+//     res.status(500).json({
+//       success: false,
+//       message: 'Server error',
+//       code: 'SERVER_ERROR'
+//     });
+//   }
+// };
 
 // Login (updated to use OTP verification)
 const login = async (req, res) => {
@@ -498,23 +546,13 @@ const resetPassword = async (req, res) => {
 const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    const userId = req.user.userId; // From auth middleware
-    
+    const user = req.user;  
+
     if (!currentPassword || !newPassword) {
       return res.status(400).json({
         success: false,
         message: 'Current and new password are required',
         code: 'PASSWORDS_REQUIRED'
-      });
-    }
-
-    // Find user
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found',
-        code: 'USER_NOT_FOUND'
       });
     }
 
@@ -531,7 +569,7 @@ const changePassword = async (req, res) => {
     // Hash new password
     const hashedPassword = await bcrypt.hash(newPassword, 12);
 
-    // Update password
+    // Update password and save
     user.password = hashedPassword;
     await user.save();
 
@@ -555,6 +593,8 @@ const changePassword = async (req, res) => {
     });
   }
 };
+
+
 
 // Get current user
 const getCurrentUser = async (req, res) => {
@@ -588,8 +628,8 @@ const getCurrentUser = async (req, res) => {
 
 module.exports = {
   register,
-  verifyOTP,
-  resendOTP,
+  // verifyOTP,
+  // resendOTP,
   login,
   forgotPassword,
   resetPassword,
