@@ -2,10 +2,11 @@ const razorpay = require('../config/razorpay');
 
 exports.createOrder = async (req, res) => {
   const { amount } = req.body;
+
   const options = {
-    amount: amount * 100, // in paise
+    amount: amount * 100, // convert to paise
     currency: 'INR',
-    receipt: 'receipt_' + Date.now()
+    receipt: `receipt_${Date.now()}`,
   };
 
   try {

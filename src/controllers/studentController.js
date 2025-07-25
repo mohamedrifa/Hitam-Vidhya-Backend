@@ -2,106 +2,41 @@
 // controllers/studentController.js
 const Student = require('../models/students');
 const Enquiry = require('../models/enquiry');
-const generateEnrolmentId = require('../utils/enrolmentId');
 const bcrypt = require('bcryptjs');
 const User = require('../models/user');
 
 const EnrolledCourse = require('../models/entrolledCourse');
-const { v4: uuidv4 } = require('uuid');
-
-
-// exports.saveStudent = async (req, res) => {
-//   try {
-//     const { enquiryId, data } = req.body;
-
-//     // Ensure the user is authenticated
-//     const loggedInUser = req.user;
-//     if (!loggedInUser || !loggedInUser.email) {
-//       return res.status(401).json({ error: 'Authentication required' });
-//     }
-
-//     const enquiry = await Enquiry.findById(enquiryId);
-//     if (!enquiry) return res.status(404).json({ error: 'Enquiry not found' });
-
-//     const existingStudent = await Student.findOne({
-//       email: loggedInUser.email,
-//       courseID: enquiry.courseID,
-//     });
-
-//     if (existingStudent) {
-//       return res.status(400).json({ error: 'User already enrolled in this course' });
-//     }
-
-//     const hashedPassword = await bcrypt.hash(data.password, 12);
-
-//     const studentData = {
-//       ...data,
-//       email: loggedInUser.email, // bind to logged-in user
-//       password: hashedPassword,
-//       courseID: enquiry.courseID,
-//       courseName: enquiry.courseName,
-//       enrolmentId: generateEnrolmentId(),
-//       paymentStatus: data.paymentStatus || 'pending',
-//     };
-
-
-//     const student = new Student(studentData);
-//     await student.save();
-
-//     await Enquiry.findByIdAndUpdate(enquiryId, { status: 'enrolled' });
-
-//     res.json(student);
-//   } catch (err) {
-//     console.error('Student save error:', err);
-//     res.status(500).json({ error: 'Failed to save student' });
-//   }
-// };
-
-
-exports.saveStudent = async (req, res) => {
+// Save enrollment after successful payment
+exports.saveStudentEnrollment = async (req, res) => {
   try {
-    const { enquiryId } = req.body;
+    const { email, paymentId, courseId } = req.body;
 
-    if (!enquiryId) {
-      return res.status(400).json({ error: 'Enquiry ID is required' });
+    const student = await Student.findOne({ email });
+    if (!student) return res.status(404).json({ error: 'Invalid student' });
+
+    const alreadyEnrolled = await EnrolledCourse.findOne({ studentId: student._id, courseId });
+    if (alreadyEnrolled) {
+      return res.status(400).json({ error: 'Already enrolled in this course' });
     }
 
-    const loggedInUser = req.user;
-    if (!loggedInUser || !loggedInUser._id) {
-      return res.status(401).json({ error: 'Authentication required' });
-    }
-
-    const enquiry = await Enquiry.findById(enquiryId);
-    if (!enquiry) {
-      return res.status(404).json({ error: 'Enquiry not found' });
-    }
-
-    const existingEnrollment = await EnrolledCourse.findOne({
-      studentId: loggedInUser._id,
-      courseID: enquiry.courseID,
+    const enrolledCourse = new EnrolledCourse({
+      studentId: student._id,
+      courseId,
+      paymentId,
+      paymentStatus: 'paid',
     });
 
-    if (existingEnrollment) {
-      return res.status(400).json({ error: 'User already enrolled in this course' });
-    }
-
-    const enrolledCourseData = {
-      studentId: loggedInUser._id,
-      enrollmentid: generateEnrolmentId(),
-      courseID: enquiry.courseID,
-      paymentId: uuidv4(),               // generate paymentId here or supply from payment system
-      paymentStatus: 'paid'||'pending'           // default payment status
-    };
-
-    const enrolledCourse = new EnrolledCourse(enrolledCourseData);
     await enrolledCourse.save();
+    await Enquiry.findOneAndUpdate({ email }, { status: 'enrolled' });
 
-    await Enquiry.findByIdAndUpdate(enquiryId, { status: 'enrolled' });
+    // Also update Student document (optional)
+    student.enrolmentId.push(enrolledCourse._id);
+    await student.save();
 
-    res.status(201).json(enrolledCourse);
-  } catch (error) {
-    console.error('Enrollment save error:', error);
-    res.status(500).json({ error: 'Failed to save enrollment' });
+    res.status(201).json({ message: 'Enrollment successful', enrolledCourse });
+  } catch (err) {
+    console.error('Enrollment error:', err);
+    res.status(500).json({ error: 'Enrollment failed' });
   }
 };
 
@@ -151,3 +86,17 @@ exports.getEnrolledUsers = async (req, res) => {
   }
 };
 
+exports.checkEmail = async (req, res) => {
+
+  
+  try {
+    const { email } = req.body;
+    
+    const student = await Student.findOne({ email });
+    console.log(student) // null
+    if (!student) return res.status(401).json({ message: 'Not registered' });
+    return res.status(200).json({ message: 'Verified' });
+  } catch (err) {
+    return res.status(500).json({ message: 'Server error' });
+  }
+};

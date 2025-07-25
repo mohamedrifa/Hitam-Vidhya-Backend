@@ -49,7 +49,7 @@ const createCourse = async (req, res) => {
 const getCourses = async (req, res) => {
   const {
     page = 1,
-    limit = 10,
+    limit = 100,
     search,
     sortField = 'createdAt',
     sortOrder = 'desc',

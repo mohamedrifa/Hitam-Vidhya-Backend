@@ -15,8 +15,6 @@ const studentSchema = new mongoose.Schema({
   twitterProfile: { type: String, unique: true },
   instagramProfile: { type: String, unique: true },
 
-  
-  
   address: {
     current: { type: String, required: true },
     hometown: { type: String, required: true }
@@ -53,11 +51,10 @@ const studentSchema = new mongoose.Schema({
 
 
   password: { type: String, required: true },
-  courseID: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
-  courseName: String,
-  paymentId: String,
-  enrolmentId: { type: String, unique: true },
-  paymentStatus: { type: String, enum: ['pending', 'paid'], default: 'pending' },
+  courseId: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+
+  enrolmentId: [{ type: mongoose.Schema.Types.ObjectId, ref: 'EnrolledCourse' }],
+
   joinedAt: { type: Date, default: Date.now }
 });
 
