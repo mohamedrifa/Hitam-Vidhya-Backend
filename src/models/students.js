@@ -2,21 +2,21 @@ const mongoose = require('mongoose');
 
 const studentSchema = new mongoose.Schema({
   name: { type: String, required: true },
-  
-  gender: { type: String, enum: ['Male', 'Female', 'Other'], required: true  },
+
+  gender: { type: String, enum: ['Male', 'Female', 'Other'], required: true },
+
   email: { type: String, required: true, unique: true },
   mobile: { type: String, required: true, unique: true },
   alternateMobile: { type: String, unique: true },
+
   dob: { type: Date, required: true },
-  
+
   profilePicture: { type: String, default: 'default-profile.png' },
 
-  linkedinProfile: { type: String, unique: true},
+  linkedinProfile: { type: String, unique: true },
   twitterProfile: { type: String, unique: true },
   instagramProfile: { type: String, unique: true },
 
-  
-  
   address: {
     current: { type: String, required: true },
     hometown: { type: String, required: true }
@@ -25,12 +25,12 @@ const studentSchema = new mongoose.Schema({
   educationDetails: {
     tenth: {
       institutionName: { type: String, required: true },
-      board: {type: String, required: true },
+      board: { type: String, required: true },
       percentage: { type: String, required: true }
     },
     twelfth: {
-      institutionName: { type:String, required: true },
-      board: { type:String, required: true },
+      institutionName: { type: String, required: true },
+      board: { type: String, required: true },
       percentage: { type: String, required: true }
     },
     bachelors: {
@@ -40,26 +40,23 @@ const studentSchema = new mongoose.Schema({
     }
   },
 
-  
   parentDetails: {
-   name: { type: String, required: true },
-  
+    name: { type: String, required: true },
     relation: { type: String, required: true },
     mobile: { type: String, required: true },
     email: { type: String, required: true },
     occupation: { type: String, required: true },
-    address: { type: String, required: true  }
+    address: { type: String, required: true }
   },
 
-
-  
   password: { type: String, required: true },
-  courseID: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
-  courseName: String,
-  paymentId: String,
-  enrolmentId: { type: String, unique: true },
-  paymentStatus: { type: String, enum: ['pending', 'paid'], default: 'pending' },
-  joinedAt: { type: Date, default: Date.now }
-});
 
-module.exports = mongoose.model('Student', studentSchema);
+  isVerified: { type: Boolean, default: false },
+
+  courseEnrolled: [{ type: mongoose.Schema.Types.ObjectId, ref: 'EnrolledCourse' }],
+
+  joinedAt: { type: Date, default: Date.now }
+
+}, { timestamps: true }); // Optional: Adds createdAt and updatedAt
+
+module.exports = mongoose.models.Student || mongoose.model('Student', studentSchema);

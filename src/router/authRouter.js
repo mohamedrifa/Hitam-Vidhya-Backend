@@ -9,21 +9,22 @@ const {
   forgotPassword,
   resetPassword,
   changePassword,
-  getCurrentUser
+  getCurrentStudent
 } = require('../controllers/authController');
 
-const { authenticate } = require('../middlewares/authMiddleware');
+//const { authenticate } = require('../middlewares/authMiddleware');
+const { authenticateStudent } = require('../middlewares/studentsMiddleware');
 
 // Public routes
 router.post('/register', register);
-// router.post('/verify-otp', verifyOTP);
-// router.post('/resend-otp', resendOTP);
+router.post('/verify-otp', verifyOTP);
+router.post('/resend-otp', resendOTP);
 router.post('/login', login);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
 
 // Protected routes
-router.get('/user', authenticate, getCurrentUser);
-router.post('/change-password', authenticate, changePassword);
+router.get('/student', authenticateStudent, getCurrentStudent);
+router.post('/change-password', authenticateStudent, changePassword);
 
 module.exports = router;

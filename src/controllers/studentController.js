@@ -5,58 +5,59 @@ const Enquiry = require('../models/enquiry');
 const generateEnrolmentId = require('../utils/enrolmentId');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
-
 const EnrolledCourse = require('../models/enrolledCourse');
 const { v4: uuidv4 } = require('uuid');
 
 
-// exports.saveStudent = async (req, res) => {
-//   try {
-//     const { enquiryId, data } = req.body;
+/*
+exports.saveStudent = async (req, res) => {
+  try {
+    const { enquiryId, data } = req.body;
 
-//     // Ensure the user is authenticated
-//     const loggedInUser = req.user;
-//     if (!loggedInUser || !loggedInUser.email) {
-//       return res.status(401).json({ error: 'Authentication required' });
-//     }
+    // Ensure the user is authenticated
+    const loggedInUser = req.user;
+    if (!loggedInUser || !loggedInUser.email) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
 
-//     const enquiry = await Enquiry.findById(enquiryId);
-//     if (!enquiry) return res.status(404).json({ error: 'Enquiry not found' });
+    const enquiry = await Enquiry.findById(enquiryId);
+    if (!enquiry) return res.status(404).json({ error: 'Enquiry not found' });
 
-//     const existingStudent = await Student.findOne({
-//       email: loggedInUser.email,
-//       courseID: enquiry.courseID,
-//     });
+    const existingStudent = await Student.findOne({
+      email: loggedInUser.email,
+      courseID: enquiry.courseID,
+    });
 
-//     if (existingStudent) {
-//       return res.status(400).json({ error: 'User already enrolled in this course' });
-//     }
+    if (existingStudent) {
+      return res.status(400).json({ error: 'User already enrolled in this course' });
+    }
 
-//     const hashedPassword = await bcrypt.hash(data.password, 12);
+    const hashedPassword = await bcrypt.hash(data.password, 12);
 
-//     const studentData = {
-//       ...data,
-//       email: loggedInUser.email, // bind to logged-in user
-//       password: hashedPassword,
-//       courseID: enquiry.courseID,
-//       courseName: enquiry.courseName,
-//       enrolmentId: generateEnrolmentId(),
-//       paymentStatus: data.paymentStatus || 'pending',
-//     };
+    const studentData = {
+      ...data,
+      email: loggedInUser.email, // bind to logged-in user
+      password: hashedPassword,
+      courseID: enquiry.courseID,
+      courseName: enquiry.courseName,
+      enrolmentId: generateEnrolmentId(),
+      paymentStatus: data.paymentStatus || 'pending',
+    };
 
 
-//     const student = new Student(studentData);
-//     await student.save();
+    const student = new Student(studentData);
+    await student.save();
 
-//     await Enquiry.findByIdAndUpdate(enquiryId, { status: 'enrolled' });
+    await Enquiry.findByIdAndUpdate(enquiryId, { status: 'enrolled' });
 
-//     res.json(student);
-//   } catch (err) {
-//     console.error('Student save error:', err);
-//     res.status(500).json({ error: 'Failed to save student' });
-//   }
-// };
+    res.json(student);
+  } catch (err) {
+    console.error('Student save error:', err);
+    res.status(500).json({ error: 'Failed to save student' });
+  }
+};
 
+*/
 
 exports.saveStudent = async (req, res) => {
   try {

@@ -90,7 +90,7 @@ const createEnquiry = async(req, res) => {
 
 // @desc    Get all enquiries with filters and pagination
 // @route   GET /api/enquiries
-// @access  Private/Admin
+// @access  Private/Admin 
 const getEnquiries = async(req, res) => {
     const { status, startDate, endDate, page = 1, limit = 10 } = req.query;
     
