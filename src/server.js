@@ -4,7 +4,8 @@ const connectDB = require('./config/db');
 require('dotenv').config();
 const cors = require('cors');
 
-const authRoute = require('./router/authRouter');
+const adminAuthRoute = require('./router/adminAuthRouter');
+const studentAuthRoute = require('./router/adminAuthRouter');
 const enquiryRoute = require('./router/enquiryRoutes');
 const courseRoute = require('./router/courseRoutes');
 const imagekitRoutes = require('./router/imagekit');
@@ -15,12 +16,14 @@ const paymentRoute=require("./router/paymentRoutes")
 app.use(express.json());
 app.use(cors());
 
-app.use('/api/admin', authRoute);
+app.use('/api/admin', adminAuthRoute);
+app.use('/api/student', studentAuthRoute);
 app.use('/api/courses', courseRoute);
 app.use('/api/enquiries', enquiryRoute);
 app.use('/api/imagekit', imagekitRoutes);
 app.use('/api/enrol', studentRoute);
 app.use('/api/create-order',paymentRoute );
+
 
 
 connectDB();

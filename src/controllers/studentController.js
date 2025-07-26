@@ -2,10 +2,10 @@
 // controllers/studentController.js
 const Student = require('../models/students');
 const Enquiry = require('../models/enquiry');
-const bcrypt = require('bcryptjs');
-const User = require('../models/user');
 
-const EnrolledCourse = require('../models/entrolledCourse');
+const Admin = require('../models/admin');
+
+const EnrolledCourse = require('../models/enrolledCourse');
 // Save enrollment after successful payment
 exports.saveStudentEnrollment = async (req, res) => {
   try {
@@ -43,7 +43,7 @@ exports.saveStudentEnrollment = async (req, res) => {
 exports.updateStudentProfile = async (req, res) => {
   try {
     const userEmail = req.user.email;
-    const user = await User.findOne({ email: userEmail });
+    const user = await Admin.findOne({ email: userEmail });
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     // Allowed fields to update
@@ -93,7 +93,7 @@ exports.checkEmail = async (req, res) => {
     const { email } = req.body;
     
     const student = await Student.findOne({ email });
-    console.log(student) // null
+    console.log(student) 
     if (!student) return res.status(401).json({ message: 'Not registered' });
     return res.status(200).json({ message: 'Verified' });
   } catch (err) {

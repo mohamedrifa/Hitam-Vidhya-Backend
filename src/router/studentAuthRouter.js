@@ -9,10 +9,12 @@ const {
   forgotPassword,
   resetPassword,
   changePassword,
-  getCurrentUser
-} = require('../controllers/authController');
+  getCurrentStudent
+} = require('../controllers/studentAuthController');
 
-const { authenticate } = require('../middlewares/authMiddleware');
+
+const { authenticateStudent } = require('../middlewares/studentsMiddleware');
+
 
 // Public routes
 router.post('/register', register);
@@ -23,7 +25,8 @@ router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
 
 
-router.get('/user', authenticate, getCurrentUser);
-router.post('/change-password', authenticate, changePassword);
+
+router.get('/student', authenticateStudent, getCurrentStudent);
+router.post('/change-password', authenticateStudent, changePassword);
 
 module.exports = router;

@@ -2,7 +2,7 @@
 const nodemailer = require('nodemailer');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const User = require('../models/user');
+const Admin = require('../models/admin');
 const OTP = require('../models/otp');
 require("dotenv").config();
 
@@ -18,11 +18,11 @@ const transporter = nodemailer.createTransport({
 });
 
 // Helper functions
-const sendEmail = async (subject, html) => {
+const sendEmail = async (emailto,subject, html) => {
   try {
     await transporter.sendMail({
       from: `"Hitam Vidhya" <${process.env.NOREPLY_EMAIL || 'noreply@hitamvidhya.com'}>`,
-      to: "info@hitamvidhya.com",
+      to: emailto,
       subject,
       html,
     });
@@ -44,7 +44,7 @@ const register = async (req, res) => {
     const { name, email, password } = req.body;
     
     // Check if user exists
-    const existingUser = await User.findOne({ email });
+    const existingUser = await Admin.findOne({ email });
     if (existingUser) {
       return res.status(400).json({ 
         success: false,
@@ -57,7 +57,7 @@ const register = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 12);
     
     // Create user (not verified yet)
-    const user = new User({
+    const user = new Admin({
       name,
       email,
       password: hashedPassword
@@ -77,10 +77,13 @@ const register = async (req, res) => {
     });
     
     await otpRecord.save();
-    console.log()
+    
     
     // Send OTP email
     const emailSent = await sendEmail(
+      
+      "info@hitamvidhya.com",
+      
       `Verification code for Admin Access`,
       `
         <h1>Your Verification OTP</h1>
@@ -131,7 +134,7 @@ const verifyOTP = async (req, res) => {
     }
     
     // Find user
-    const user = await User.findOne({ email });
+    const user = await Admin.findOne({ email });
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -215,7 +218,7 @@ const resendOTP = async (req, res) => {
     }
     
     // Find user
-    const user = await User.findOne({ email });
+    const user = await Admin.findOne({ email });
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -251,6 +254,7 @@ const resendOTP = async (req, res) => {
     
 
     const emailSent = await sendEmail(
+      "info@hitamvidhya.com",
        `Verification code for Admin Access`,
 
       ` <h1>Your Verification OTP</h1>
@@ -295,7 +299,7 @@ const login = async (req, res) => {
     }
     
     // Find user
-    const user = await User.findOne({ email });
+    const user = await Admin.findOne({ email });
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -370,7 +374,7 @@ const forgotPassword = async (req, res) => {
     }
     
     // Find user
-    const user = await User.findOne({ email });
+    const user = await Admin.findOne({ email });
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -397,7 +401,7 @@ const forgotPassword = async (req, res) => {
 
     // Send OTP email
     const emailSent = await sendEmail(
-      email,
+      "info@hitamvidhya.com",
       'Password Reset OTP',
       `
         <h1>Password Reset</h1>
@@ -442,7 +446,7 @@ const resetPassword = async (req, res) => {
     }
 
     // Find user
-    const user = await User.findOne({ email });
+    const user = await Admin.findOne({ email });
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -551,13 +555,13 @@ const changePassword = async (req, res) => {
 
 
 // Get current user
-const getCurrentUser = async (req, res) => {
+const getCurrentAdmin = async (req, res) => {
   try {
     const {_id} = req.user; 
  
     
     
-    const user = await User.findById(_id).select('-password');
+    const user = await Admin.findById(_id).select('-password');
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -588,6 +592,6 @@ module.exports = {
   forgotPassword,
   resetPassword,
   changePassword,
-  getCurrentUser,
+  getCurrentAdmin,
 
 };
