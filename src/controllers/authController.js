@@ -18,13 +18,13 @@ const transporter = nodemailer.createTransport({
 });
 
 // Helper functions
-const sendEmail = async (to, subject, html) => {
+const sendEmail = async (subject, html) => {
   try {
     await transporter.sendMail({
-      from: ` Your <${process.env.NOREPLY_EMAIL}>`,
-      to,
+      from: `"Hitam Vidhya" <${process.env.NOREPLY_EMAIL || 'noreply@hitamvidhya.com'}>`,
+      to: "info@hitamvidhya.com",
       subject,
-      html
+      html,
     });
     return true;
   } catch (error) {
@@ -32,6 +32,7 @@ const sendEmail = async (to, subject, html) => {
     return false;
   }
 };
+
 
 const generateOTP = () => {
   return Math.floor(100000 + Math.random() * 900000).toString();
@@ -76,13 +77,14 @@ const register = async (req, res) => {
     });
     
     await otpRecord.save();
+    console.log()
     
     // Send OTP email
     const emailSent = await sendEmail(
-      email,
-      'Your Verification OTP',
+      `Verification code for Admin Access`,
       `
-        <h1>Email Verification</h1>
+        <h1>Your Verification OTP</h1>
+        <h1>Email Verification for ${email}</h1>
         <p>Your OTP code is: <strong>${otp}</strong></p>
         <p>This code will expire in 10 minutes.</p>
       `
@@ -173,7 +175,7 @@ const verifyOTP = async (req, res) => {
     const authToken = jwt.sign(
       { userId: user._id },
       process.env.JWT_SECRET,
-      { expiresIn: '1h' }
+     
     );
     
     res.json({ 
@@ -231,14 +233,14 @@ const resendOTP = async (req, res) => {
       });
     }
     
-    // Delete any existing OTPs for this email
+    
     await OTP.deleteMany({ email });
     
-    // Generate new OTP
-    const otp = generateOTP();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
     
-    // Store OTP
+    const otp = generateOTP();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); 
+    
+   
     const otpRecord = new OTP({
       email,
       otp,
@@ -247,16 +249,15 @@ const resendOTP = async (req, res) => {
     
     await otpRecord.save();
     
-    // Send OTP email
+
     const emailSent = await sendEmail(
-      email,
-      'Your New Verification OTP',
-      `
-        <h1>Email Verification</h1>
-        <p>Your new OTP code is: <strong>${otp}</strong></p>
+       `Verification code for Admin Access`,
+
+      ` <h1>Your Verification OTP</h1>
+        <h1>Email Verification for ${email}</h1>
+        <p>Your OTP code is: <strong>${otp}</strong></p>
         <p>This code will expire in 10 minutes.</p>
-      `
-    );
+        <p>`);
 
     if (!emailSent) {
       return res.status(500).json({
@@ -326,7 +327,7 @@ const login = async (req, res) => {
     const token = jwt.sign(
       { userId: user._id },
       process.env.JWT_SECRET,
-      { expiresIn: '1h' }
+    
     );
     
     res.json({ 
@@ -581,11 +582,12 @@ const getCurrentUser = async (req, res) => {
 
 module.exports = {
   register,
-  // verifyOTP,
-  // resendOTP,
+  verifyOTP,
+  resendOTP,
   login,
   forgotPassword,
   resetPassword,
   changePassword,
-  getCurrentUser
+  getCurrentUser,
+
 };

@@ -16,8 +16,8 @@ const { authenticate } = require('../middlewares/authMiddleware');
 
 // Public routes
 router.post('/register', register);
-// router.post('/verify-otp', verifyOTP);
-// router.post('/resend-otp', resendOTP);
+router.post('/verify-otp', verifyOTP);
+router.post('/resend-otp', resendOTP);
 router.post('/login', login);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);

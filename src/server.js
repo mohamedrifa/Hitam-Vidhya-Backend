@@ -15,7 +15,7 @@ const paymentRoute=require("./router/paymentRoutes")
 app.use(express.json());
 app.use(cors());
 
-app.use('/api/auth', authRoute);
+app.use('/api/admin', authRoute);
 app.use('/api/courses', courseRoute);
 app.use('/api/enquiries', enquiryRoute);
 app.use('/api/imagekit', imagekitRoutes);
