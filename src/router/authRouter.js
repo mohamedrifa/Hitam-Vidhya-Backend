@@ -10,7 +10,7 @@ const {
   resetPassword,
   changePassword,
   getCurrentStudent
-} = require('../controllers/authController');
+} = require('../controllers/studentAuthController');
 
 //const { authenticate } = require('../middlewares/authMiddleware');
 const { authenticateStudent } = require('../middlewares/studentsMiddleware');
