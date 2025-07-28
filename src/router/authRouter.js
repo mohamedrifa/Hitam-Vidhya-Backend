@@ -9,7 +9,9 @@ const {
   forgotPassword,
   resetPassword,
   changePassword,
-  getCurrentStudent
+  getCurrentStudent,
+  updateStudentProfile
+
 } = require('../controllers/studentAuthController');
 
 //const { authenticate } = require('../middlewares/authMiddleware');
@@ -26,5 +28,7 @@ router.post('/reset-password', resetPassword);
 // Protected routes
 router.get('/student', authenticateStudent, getCurrentStudent);
 router.post('/change-password', authenticateStudent, changePassword);
+
+router.put('/update-profile',authenticateStudent,updateStudentProfile)
 
 module.exports = router;

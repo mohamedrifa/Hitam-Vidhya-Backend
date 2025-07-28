@@ -209,7 +209,7 @@ const register = async (req, res) => {
       }
     });
 
-  } catch (error) {
+  } catch (error) {     
     console.error('Registration error:', error);
     res.status(500).json({
       success: false,
@@ -219,6 +219,85 @@ const register = async (req, res) => {
   }
 };
 
+
+const updateStudentProfile = async (req, res) => {
+  try {
+    const student = req.student;
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found',
+        code: 'NOT_FOUND'
+      });
+    }
+
+    // ✅ Directly updatable top-level fields
+    const updatableFields = [
+      'name',
+      'gender',
+      'mobile',
+      'alternateMobile',
+      'dob',
+      'profilePicture',
+      'linkedinProfile',
+      'twitterProfile',
+      'instagramProfile',
+      'address',
+      'parentDetails'
+    ];
+
+    // ✅ Apply flat field updates
+    updatableFields.forEach(field => {
+      if (req.body[field] !== undefined) {
+        student[field] = req.body[field];
+      }
+    });
+
+    // ✅ Safely update educationDetails subfields
+    const ed = req.body.educationDetails;
+
+    if (ed?.tenth) {
+      student.educationDetails.tenth = {
+        ...student.educationDetails.tenth,
+        ...ed.tenth
+      };
+    }
+
+    if (ed?.twelfth) {
+      student.educationDetails.twelfth = {
+        ...student.educationDetails.twelfth,
+        ...ed.twelfth
+      };
+    }
+
+    if (ed?.bachelors) {
+      student.educationDetails.bachelors = {
+        ...student.educationDetails.bachelors,
+        ...ed.bachelors
+      };
+    }
+
+    await student.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Student profile updated successfully',
+      data: {
+        id: student._id,
+        email: student.email
+      }
+    });
+
+  } catch (error) {
+    console.error('🔥 Update error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error during update',
+      code: 'SERVER_ERROR'
+    });
+  }
+};
 
 
 // Verify OTP
@@ -701,5 +780,6 @@ module.exports = {
   forgotPassword,
   resetPassword,
   changePassword,
-  getCurrentStudent
+  getCurrentStudent,
+  updateStudentProfile
 };

@@ -99,47 +99,47 @@ exports.saveStudent = async (req, res) => {
 
     await Enquiry.findByIdAndUpdate(enquiryId, { status: 'enrolled' });
 
-    res.status(201).json(enrolledCourse);
-  } catch (error) {
-    console.error('Enrollment save error:', error);
-    res.status(500).json({ error: 'Failed to save enrollment' });
-  }
-};
+     res.status(201).json(enrolledCourse);
+   } catch (error) {
+     console.error('Enrollment save error:', error);
+     res.status(500).json({ error: 'Failed to save enrollment' });
+   }
+ };
 
-exports.updateStudentProfile = async (req, res) => {
-  try {
-    const userEmail = req.user.email;
-    const user = await User.findOne({ email: userEmail });
-    if (!user) return res.status(404).json({ error: 'User not found' });
+// exports.updateStudentProfile = async (req, res) => {
+//   try {
+//     const userEmail = req.user.email;
+//     const user = await User.findOne({ email: userEmail });
+//     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    // Allowed fields to update
-    const allowed = ['name', 'mobile', 'alternateMobile', 'dob', 'profilePicture', 'address','parentDetails','educationDetails', 'linkedinProfile', 'twitterProfile', 'instagramProfile'];
+//     // Allowed fields to update
+//     const allowed = ['name', 'mobile', 'alternateMobile', 'dob', 'profilePicture', 'address','parentDetails','educationDetails', 'linkedinProfile', 'twitterProfile', 'instagramProfile'];
 
-    // Update User fields
-    allowed.forEach(field => {
-      if (req.body[field] !== undefined) user[field] = req.body[field];
-    });
-    await user.save();
+//     // Update User fields
+//     allowed.forEach(field => {
+//       if (req.body[field] !== undefined) user[field] = req.body[field];
+//     });
+//     await user.save();
 
-    // Prepare update for Student documents
-    const studentUpdate = {};
-    allowed.forEach(field => {
-      if (req.body[field] !== undefined) studentUpdate[field] = req.body[field];
-    });
+//     // Prepare update for Student documents
+//     const studentUpdate = {};
+//     allowed.forEach(field => {
+//       if (req.body[field] !== undefined) studentUpdate[field] = req.body[field];
+//     });
 
-    // Update all student docs with this email
-    await Student.updateMany(
-      { email: userEmail },
-      { $set: studentUpdate }
-    );
+//     // Update all student docs with this email
+//     await Student.updateMany(
+//       { email: userEmail },
+//       { $set: studentUpdate }
+//     );
 
-    res.json({ message: 'Profile updated successfully', user });
+//     res.json({ message: 'Profile updated successfully', user });
 
-  } catch (err) {
-    console.error('Update profile error:', err);
-    res.status(500).json({ error: 'Failed to update profile.' });
-  }
-};
+//   } catch (err) {
+//     console.error('Update profile error:', err);
+//     res.status(500).json({ error: 'Failed to update profile.' });
+//   }
+// };
 
 
 exports.getEnrolledUsers = async (req, res) => {
