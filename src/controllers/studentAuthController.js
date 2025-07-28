@@ -539,7 +539,7 @@ const resetPassword = async (req, res) => {
 const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    const studentsId = req.students.studentsId; // From auth middleware
+    const studentId = req.student._id; // From auth middleware
     
     if (!currentPassword || !newPassword) {
       return res.status(400).json({
@@ -550,7 +550,7 @@ const changePassword = async (req, res) => {
     }
 
     // Find user
-    const students = await Student.findById(studentsId);
+    const students = await Student.findById(studentId);
     if (!students) {
       return res.status(404).json({
         success: false,
@@ -600,11 +600,9 @@ const changePassword = async (req, res) => {
 // Get current user
 const getCurrentStudent= async (req, res) => {
   try {
-    const {_id} = req.student; 
- 
-    
-    
-    const students = await Student.findById(_id).select('-password');
+    const studentId = req.student._id; // retrieved from authenticated middleware
+
+    const students = await Student.findById(studentId).select('-password');
     if (!students) {
       return res.status(404).json({
         success: false,

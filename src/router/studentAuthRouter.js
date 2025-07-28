@@ -26,7 +26,7 @@ router.post('/reset-password', resetPassword);
 
 
 
-router.get('/student', authenticateStudent, getCurrentStudent);
+router.get('/', authenticateStudent, getCurrentStudent);
 router.post('/change-password', authenticateStudent, changePassword);
 
 module.exports = router;

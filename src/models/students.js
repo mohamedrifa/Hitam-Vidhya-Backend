@@ -13,9 +13,9 @@ const studentSchema = new mongoose.Schema({
 
   profilePicture: { type: String, default: 'default-profile.png' },
 
-  linkedinProfile: { type: String, unique: true },
-  twitterProfile: { type: String, unique: true },
-  instagramProfile: { type: String, unique: true },
+  linkedinProfile: { type: String },
+  twitterProfile: { type: String },
+  instagramProfile: { type: String },
 
   address: {
     current: { type: String, required: true },
