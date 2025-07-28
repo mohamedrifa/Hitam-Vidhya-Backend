@@ -44,27 +44,34 @@ exports.updateStudentProfile = async (req, res) => {
   try {
     const userEmail = req.user.email;
     const user = await Admin.findOne({ email: userEmail });
+
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    // Allowed fields to update
-    const allowed = ['name', 'mobile', 'alternateMobile', 'dob', 'profilePicture', 'address','parentDetails','educationDetails', 'linkedinProfile', 'twitterProfile', 'instagramProfile'];
+    // Fields allowed to update
+    const allowed = [
+      'name', 'mobile', 'alternateMobile', 'dob', 'profilePicture',
+      'address', 'parentDetails', 'educationDetails',
+      'linkedinProfile', 'twitterProfile', 'instagramProfile'
+    ];
 
-    // Update User fields
+    // Update admin fields
     allowed.forEach(field => {
       if (req.body[field] !== undefined) user[field] = req.body[field];
     });
+
     await user.save();
 
-    // Prepare update for Student documents
+    // Prepare student update object
     const studentUpdate = {};
     allowed.forEach(field => {
       if (req.body[field] !== undefined) studentUpdate[field] = req.body[field];
     });
 
-    // Update all student docs with this email
-    await Student.updateMany(
+    // Update corresponding student
+    await Student.findOneAndUpdate(
       { email: userEmail },
-      { $set: studentUpdate }
+      { $set: studentUpdate },
+      { new: true }
     );
 
     res.json({ message: 'Profile updated successfully', user });
@@ -98,5 +105,27 @@ exports.checkEmail = async (req, res) => {
     return res.status(200).json({ message: 'Verified' });
   } catch (err) {
     return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+
+exports.getEnrolledCoursesByStudent = async (req, res) => {
+  try {
+    const studentId = req.user._id || req.user.id; // assuming auth middleware sets req.user
+
+    const enrolledCourses = await EnrolledCourse.find({ studentId })
+      .populate({
+        path: 'courseId',
+        select: 'name duration fees course_level category description' // customize as needed
+      });
+
+    res.status(200).json({
+      success: true,
+      count: enrolledCourses.length,
+      data: enrolledCourses.map(enrollment => enrollment.courseId),
+    });
+  } catch (error) {
+    console.error('Error fetching enrolled courses:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
   }
 };

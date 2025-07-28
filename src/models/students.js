@@ -7,7 +7,7 @@ const studentSchema = new mongoose.Schema({
 
   email: { type: String, required: true, unique: true },
   mobile: { type: String, required: true, unique: true },
-  alternateMobile: { type: String, unique: true },
+  alternateMobile: { type: String },
 
   dob: { type: Date, required: true },
 

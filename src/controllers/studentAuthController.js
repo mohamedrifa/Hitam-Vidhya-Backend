@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/admin');
 const Student = require('../models/students');
 const OTP = require('../models/otp');
+const students = require('../models/students');
 require("dotenv").config();
 
 // Email configuration
@@ -19,11 +20,11 @@ const transporter = nodemailer.createTransport({
 });
 
 // Helper functions
-const sendEmail = async (subject, html) => {
+const sendEmail = async (mailTo,subject, html) => {
   try {
     await transporter.sendMail({
       from: `"Hitam Vidhya" <${process.env.NOREPLY_EMAIL || 'noreply@hitamvidhya.com'}>`,
-      to: "info@hitamvidhya.com",
+      to: mailTo,
       subject,
       html,
     });
@@ -58,6 +59,7 @@ const register = async (req, res) => {
       parentDetails,
       password
     } = req.body;
+
 
     // Check if student already exists
     const existingStudent = await Student.findOne({ email });
@@ -169,7 +171,7 @@ const verifyOTP = async (req, res) => {
     }
     
     // Find user
-    const user = await User.findOne({ email });
+    const user = await Student.findOne({ email });
     if (!user) {
       return res.status(404).json({
         success: false,

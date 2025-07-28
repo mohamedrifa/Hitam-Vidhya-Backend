@@ -5,7 +5,7 @@ require('dotenv').config();
 const cors = require('cors');
 
 const adminAuthRoute = require('./router/adminAuthRouter');
-const studentAuthRoute = require('./router/adminAuthRouter');
+const studentAuthRoute = require('./router/studentAuthRouter');
 const enquiryRoute = require('./router/enquiryRoutes');
 const courseRoute = require('./router/courseRoutes');
 const imagekitRoutes = require('./router/imagekit');
