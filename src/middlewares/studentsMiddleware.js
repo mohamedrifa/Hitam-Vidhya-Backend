@@ -18,7 +18,7 @@ const authenticateStudent = async (req, res, next) => {
 
     // Find student and ensure verified
     const student = await Student.findOne({
-      _id: decoded.id, // Use `id` as set during token signing
+      studentId: decoded.id, // Use `id` as set during token signing
       verified: true
     });
 

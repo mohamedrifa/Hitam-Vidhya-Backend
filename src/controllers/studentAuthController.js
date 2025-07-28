@@ -2,10 +2,8 @@
 const nodemailer = require('nodemailer');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const User = require('../models/admin');
 const Student = require('../models/students');
 const OTP = require('../models/otp');
-const students = require('../models/students');
 require("dotenv").config();
 
 // Email configuration
@@ -213,7 +211,7 @@ const verifyOTP = async (req, res) => {
     
     // Generate auth token
     const authToken = jwt.sign(
-      { userId: user._id },
+      { studentId: user._id },
       process.env.JWT_SECRET,
      
     );
