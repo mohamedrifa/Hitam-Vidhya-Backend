@@ -7,10 +7,10 @@ const imagekit = new ImageKit({
 // controllers/studentController.js
 const Student = require('../models/students');
 const Enquiry = require('../models/enquiry');
-
 const Admin = require('../models/admin');
-
+const mongoose = require('mongoose');
 const EnrolledCourse = require('../models/enrolledCourse');
+const Course = require('../models/course');
 // Save enrollment after successful payment
 exports.saveStudentEnrollment = async (req, res) => {
   try {
@@ -116,22 +116,58 @@ exports.checkEmail = async (req, res) => {
 
 exports.getEnrolledCoursesByStudent = async (req, res) => {
   try {
-    const studentId = req.user._id || req.user.id; // assuming auth middleware sets req.user
+    const rawId = req.student._id || req.student.id;
 
-    const enrolledCourses = await EnrolledCourse.find({ studentId })
-      .populate({
-        path: 'courseId',
-        select: 'name duration fees course_level category description' // customize as needed
+    const studentId = new mongoose.Types.ObjectId(rawId);
+
+    // Step 1: Get all enrollments
+    const enrollments = await EnrolledCourse.find({ studentId }).select(
+      '_id studentId courseId paymentId paymentStatus'
+    );
+
+    if (enrollments.length === 0) {
+      return res.status(200).json({
+        success: true,
+        count: 0,
+        data: []
       });
+    }
 
-    res.status(200).json({
-      success: true,
-      count: enrolledCourses.length,
-      data: enrolledCourses.map(enrollment => enrollment.courseId),
+    // Step 2: Get course details in bulk
+    const courseIds = enrollments.map((e) => e.courseId);
+    const courses = await Course.find({ _id: { $in: courseIds } });
+
+    
+
+    // Step 3: Merge enrollments with course details
+    const result = enrollments.map((enroll) => {
+      const courseDetail = courses.find(
+        (c) => c._id.toString() === enroll.courseId.toString()
+      );
+
+      return {
+        _id: enroll._id,
+        studentId: enroll.studentId,
+        paymentId: enroll.paymentId,
+        paymentStatus: enroll.paymentStatus,
+        course: courseDetail || null
+      };
     });
+    console.log(result);
+    // ✅ Final response (sent only once)
+    return res.status(200).json({
+      success: true,
+      count: result.length,
+      data: result
+    });
+
   } catch (error) {
-    console.error('Error fetching enrolled courses:', error);
-    res.status(500).json({ success: false, message: 'Server Error' });
+    console.error('Error fetching enrolled courses with course data:', error);
+
+    // ✅ Only one response here in case of error
+    if (!res.headersSent) {
+      return res.status(500).json({ success: false, message: 'Server Error' });
+    }
   }
 };
 
