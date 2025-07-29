@@ -1,4 +1,6 @@
 const ImageKit = require('imagekit');
+const DEFAULT_PROFILE_PICTURE = 'default-profile.png';
+
 const imagekit = new ImageKit({
   publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
   privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
@@ -40,86 +42,43 @@ exports.saveStudentEnrollment = async (req, res) => {
 
     res.status(201).json({ message: 'Enrollment successful', enrolledCourse });
   } catch (err) {
-    console.error('Student save error:', err);
-    res.status(500).json({ error: 'Failed to save student' });
+    console.error('Enrollment error:', err);
+    res.status(500).json({ error: 'Enrollment failed' });
   }
 };
 
-
-
-// exports.saveStudent = async (req, res) => {
-//   try {
-//     const { enquiryId } = req.body;
-
-//     if (!enquiryId) {
-//       return res.status(400).json({ error: 'Enquiry ID is required' });
-//     }
-
-//     const loggedInUser = req.user;
-//     if (!loggedInUser || !loggedInUser._id) {
-//       return res.status(401).json({ error: 'Authentication required' });
-//     }
-
-//     const enquiry = await Enquiry.findById(enquiryId);
-//     if (!enquiry) {
-//       return res.status(404).json({ error: 'Enquiry not found' });
-//     }
-
-//     const existingEnrollment = await EnrolledCourse.findOne({
-//       studentId: loggedInUser._id,
-//       courseID: enquiry.courseID,
-//     });
-
-//     if (existingEnrollment) {
-//       return res.status(400).json({ error: 'User already enrolled in this course' });
-//     }
-
-//     const enrolledCourseData = {
-//       studentId: loggedInUser._id,
-//       enrollmentid: generateEnrolmentId(),
-//       courseID: enquiry.courseID,
-//       paymentId: uuidv4(),               // generate paymentId here or supply from payment system
-//       paymentStatus: 'paid'||'pending'           // default payment status
-//     };
-
-//     const enrolledCourse = new EnrolledCourse(enrolledCourseData);
-//     await enrolledCourse.save();
-
-//     await Enquiry.findByIdAndUpdate(enquiryId, { status: 'enrolled' });
-
-//     res.status(201).json(enrolledCourse);
-//   } catch (error) {
-//     console.error('Enrollment save error:', error);
-//     res.status(500).json({ error: 'Failed to save enrollment' });
-//   }
-// };
-
 exports.updateStudentProfile = async (req, res) => {
   try {
-    const userEmail = req.user.email;
-    const user = await Admin.findOne({ email: userEmail });
+    const userEmail = req.student.email;
+    const user = await Student.findOne({ email: userEmail });
 
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    // Allowed fields to update
-    const allowed = ['name', 'mobile', 'alternateMobile', 'dob', 'profilePicture', 'address','parentDetails','educationDetails', 'linkedinProfile', 'twitterProfile', 'instagramProfile'];
+    // Fields allowed to update
+    const allowed = [
+      'name', 'mobile', 'alternateMobile', 'dob', 'profilePicture',
+      'address', 'parentDetails', 'educationDetails',
+      'linkedinProfile', 'twitterProfile', 'instagramProfile'
+    ];
 
-    // Update User fields
+    // Update admin fields
     allowed.forEach(field => {
       if (req.body[field] !== undefined) user[field] = req.body[field];
     });
+
     await user.save();
 
-    // Prepare update for Student documents
+    // Prepare student update object
     const studentUpdate = {};
     allowed.forEach(field => {
       if (req.body[field] !== undefined) studentUpdate[field] = req.body[field];
     });
 
-    // Update all student docs with this email
-    await Student.updateMany(
+    // Update corresponding student
+    await Student.findOneAndUpdate(
       { email: userEmail },
-      { $set: studentUpdate }
+      { $set: studentUpdate },
+      { new: true }
     );
 
     res.json({ message: 'Profile updated successfully', user });
@@ -177,3 +136,42 @@ exports.getEnrolledCoursesByStudent = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
+
+
+exports.updateProfilePicture = async (req, res) => {
+  try {
+    // Ensure image file is provided
+    if (!req.file) {
+      return res.status(400).json({ error: 'No image file provided' });
+    }
+
+    // Upload image to ImageKit using file buffer
+    const uploadedImage = await imagekit.upload({
+      file: req.file.buffer.toString('base64'),
+      fileName: `profile_${Date.now()}.jpg`,
+
+      folder: '/hitam-vidhya-LMS/profiles',
+    });
+
+    // Update student profilePicture in DB
+    const student = await Student.findByIdAndUpdate(
+      req.student._id,
+      { profilePicture: uploadedImage.url },
+      { new: true }
+    );
+
+    if (!student) {
+      return res.status(404).json({ error: 'Student not found' });
+    }
+
+    res.json({
+      message: 'Profile picture uploaded successfully',
+      profilePicture: student.profilePicture,
+    });
+  } catch (err) {
+    console.error('Error uploading profile picture:', err);
+    res.status(500).json({ error: 'Failed to upload and update profile picture' });
+  }
+};
+
+

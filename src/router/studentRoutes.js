@@ -2,6 +2,10 @@ const express = require('express');
 const router = express.Router();
 const studentController = require('../controllers/studentController');
 const { authenticateStudent } = require('../middlewares/studentsMiddleware');
+const multer = require('multer');
+const storage = multer.memoryStorage();
+const upload = multer({ storage });
+
 
 // Save enrollment after successful payment
 router.post('/enroll', studentController.saveStudentEnrollment);
@@ -18,6 +22,14 @@ router.post('/check-email', studentController.checkEmail);
 
 // Get enrolled courses by student (auth required)
 router.get('/my-courses', authenticateStudent, studentController.getEnrolledCoursesByStudent);
+
+
+router.put(
+  '/profile/picture',
+  authenticateStudent,
+  upload.single('file'),
+  studentController.updateProfilePicture
+);
 
 // ✅ Add this line at the bottom
 module.exports = router;
