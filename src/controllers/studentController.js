@@ -1,4 +1,9 @@
-
+const ImageKit = require('imagekit');
+const imagekit = new ImageKit({
+  publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
+  privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
+  urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT,
+});
 // controllers/studentController.js
 const Student = require('../models/students');
 const Enquiry = require('../models/enquiry');
@@ -42,8 +47,8 @@ exports.saveStudentEnrollment = async (req, res) => {
 
 exports.updateStudentProfile = async (req, res) => {
   try {
-    const userEmail = req.user.email;
-    const user = await Admin.findOne({ email: userEmail });
+    const userEmail = req.student.email;
+    const user = await Student.findOne({ email: userEmail });
 
     if (!user) return res.status(404).json({ error: 'User not found' });
 
@@ -78,7 +83,7 @@ exports.updateStudentProfile = async (req, res) => {
 
   } catch (err) {
     console.error('Update profile error:', err);
-    res.status(500).json({ error: 'Failed to update profile.' });
+    res.status(500).json({ error: 'Failed to update profile.', err });
   }
 };
 
@@ -127,5 +132,41 @@ exports.getEnrolledCoursesByStudent = async (req, res) => {
   } catch (error) {
     console.error('Error fetching enrolled courses:', error);
     res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
+
+exports.updateProfilePicture = async (req, res) => {
+  try {
+    // Ensure image file is provided
+    if (!req.file) {
+      return res.status(400).json({ error: 'No image file provided' });
+    }
+
+    // Upload image to ImageKit using file buffer
+    const uploadedImage = await imagekit.upload({
+      file: req.file.buffer.toString('base64'),
+      fileName: `profile_${Date.now()}.jpg`,
+      folder: '/hitam-vidhya-LMS/profiles',
+    });
+
+    // Update student profilePicture in DB
+    const student = await Student.findByIdAndUpdate(
+      req.student._id,
+      { profilePicture: uploadedImage.url },
+      { new: true }
+    );
+
+    if (!student) {
+      return res.status(404).json({ error: 'Student not found' });
+    }
+
+    res.json({
+      message: 'Profile picture uploaded successfully',
+      profilePicture: student.profilePicture,
+    });
+  } catch (err) {
+    console.error('Error uploading profile picture:', err);
+    res.status(500).json({ error: 'Failed to upload and update profile picture' });
   }
 };
