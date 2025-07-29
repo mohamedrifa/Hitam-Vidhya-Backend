@@ -14,8 +14,9 @@ const {
 
 } = require('../controllers/studentAuthController');
 
-//const { authenticate } = require('../middlewares/authMiddleware');
+
 const { authenticateStudent } = require('../middlewares/studentsMiddleware');
+
 
 // Public routes
 router.post('/register', register);
@@ -25,8 +26,9 @@ router.post('/login', login);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
 
-// Protected routes
-router.get('/student', authenticateStudent, getCurrentStudent);
+
+
+router.get('/', authenticateStudent, getCurrentStudent);
 router.post('/change-password', authenticateStudent, changePassword);
 
 router.put('/update-profile',authenticateStudent,updateStudentProfile)

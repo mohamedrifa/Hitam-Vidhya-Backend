@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const Student = require('../models/students');
+const Student = require('../models/student');
 
 const authenticateStudent = async (req, res, next) => {
   try {
@@ -15,8 +15,11 @@ const authenticateStudent = async (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     //console.log(" Decoded JWT:", decoded);
 
-    // ✅ Use correct field name from token
-    const student = await Student.findById(decoded.studentId);
+    // Find student and ensure verified
+    const student = await Student.findOne({
+      _id: decoded.id, // Use `id` as set during token signing
+      verified: true
+    });
 
     if (!student) {
       console.log(" Student not found with ID:", decoded.studentId);

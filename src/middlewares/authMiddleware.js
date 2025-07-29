@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const User = require('../models/User');
+const Admin = require('../models/admin');
 
 const authenticate = async (req, res, next) => {
   try {
@@ -16,7 +16,7 @@ const authenticate = async (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     
     // Find user and check if token is still valid
-    const user = await User.findOne({
+    const user = await Admin.findOne({
       _id: decoded.userId,
        isVerified: true
     });

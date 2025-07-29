@@ -1,0 +1,23 @@
+const express = require('express');
+const router = express.Router();
+const studentController = require('../controllers/studentController');
+const { authenticateStudent } = require('../middlewares/studentsMiddleware');
+
+// Save enrollment after successful payment
+router.post('/enroll', studentController.saveStudentEnrollment);
+
+
+// Update student profile (auth required)
+router.put('/profile/update', authenticateStudent, studentController.updateStudentProfile);
+
+// Get all enrolled users (Admin only or secured access)
+router.get('/enrolled-users', studentController.getEnrolledUsers);
+
+// Check if student email exists
+router.post('/check-email', studentController.checkEmail);
+
+// Get enrolled courses by student (auth required)
+router.get('/my-courses', authenticateStudent, studentController.getEnrolledCoursesByStudent);
+
+// ✅ Add this line at the bottom
+module.exports = router;
