@@ -9,7 +9,7 @@ const studentAuthRoute = require('./router/studentAuthRouter');
 const enquiryRoute = require('./router/enquiryRoutes');
 const courseRoute = require('./router/courseRoutes');
 const imagekitRoutes = require('./router/imagekit');
-const studentRoute=require('./router/studentsRoutes')
+const studentRoute=require('./router/studentRoutes')
 const paymentRoute=require("./router/paymentRoutes")
 
 
