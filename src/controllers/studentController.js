@@ -1,4 +1,9 @@
-
+const ImageKit = require('imagekit');
+const imagekit = new ImageKit({
+  publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
+  privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
+  urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT,
+});
 // controllers/studentController.js
 const Student = require('../models/student');
 const Enquiry = require('../models/enquiry');
@@ -92,7 +97,8 @@ exports.saveStudentEnrollment = async (req, res) => {
 exports.updateStudentProfile = async (req, res) => {
   try {
     const userEmail = req.user.email;
-    const user = await User.findOne({ email: userEmail });
+    const user = await Admin.findOne({ email: userEmail });
+
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     // Allowed fields to update
@@ -120,7 +126,7 @@ exports.updateStudentProfile = async (req, res) => {
 
   } catch (err) {
     console.error('Update profile error:', err);
-    res.status(500).json({ error: 'Failed to update profile.' });
+    res.status(500).json({ error: 'Failed to update profile.', err });
   }
 };
 
@@ -170,4 +176,4 @@ exports.getEnrolledCoursesByStudent = async (req, res) => {
     console.error('Error fetching enrolled courses:', error);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
-}
+};
