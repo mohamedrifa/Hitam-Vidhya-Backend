@@ -1,6 +1,4 @@
 const ImageKit = require('imagekit');
-const DEFAULT_PROFILE_PICTURE = 'default-profile.png';
-
 const imagekit = new ImageKit({
   publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
   privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
@@ -180,8 +178,7 @@ exports.updateProfilePicture = async (req, res) => {
     // Upload image to ImageKit using file buffer
     const uploadedImage = await imagekit.upload({
       file: req.file.buffer.toString('base64'),
-      fileName: `profile_${Date.now()}.jpg`,
-
+      fileName:` profile_${Date.now()}.jpg`,
       folder: '/hitam-vidhya-LMS/profiles',
     });
 
@@ -205,5 +202,3 @@ exports.updateProfilePicture = async (req, res) => {
     res.status(500).json({ error: 'Failed to upload and update profile picture' });
   }
 };
-
-
