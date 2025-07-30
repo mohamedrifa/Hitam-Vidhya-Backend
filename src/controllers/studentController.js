@@ -137,8 +137,6 @@ exports.getEnrolledCoursesByStudent = async (req, res) => {
     const courseIds = enrollments.map((e) => e.courseId);
     const courses = await Course.find({ _id: { $in: courseIds } });
 
-    
-
     // Step 3: Merge enrollments with course details
     const result = enrollments.map((enroll) => {
       const courseDetail = courses.find(
@@ -153,7 +151,6 @@ exports.getEnrolledCoursesByStudent = async (req, res) => {
         course: courseDetail || null
       };
     });
-    console.log(result);
     // ✅ Final response (sent only once)
     return res.status(200).json({
       success: true,
@@ -163,7 +160,6 @@ exports.getEnrolledCoursesByStudent = async (req, res) => {
 
   } catch (error) {
     console.error('Error fetching enrolled courses with course data:', error);
-
     // ✅ Only one response here in case of error
     if (!res.headersSent) {
       return res.status(500).json({ success: false, message: 'Server Error' });
