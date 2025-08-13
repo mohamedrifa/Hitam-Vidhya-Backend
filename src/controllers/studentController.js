@@ -12,33 +12,53 @@ const mongoose = require('mongoose');
 const EnrolledCourse = require('../models/enrolledCourse');
 const Course = require('../models/course');
 // Save enrollment after successful payment
+
+// Create enrollment
 exports.saveStudentEnrollment = async (req, res) => {
   try {
     const { email, paymentId, courseId } = req.body;
 
-    const student = await Student.findOne({ email });
-    if (!student) return res.status(404).json({ error: 'Invalid student' });
+    // Validate IDs
+    if (!mongoose.isValidObjectId(courseId)) {
+      return res.status(400).json({ error: 'Invalid courseId' });
+    }
 
-    const alreadyEnrolled = await EnrolledCourse.findOne({ studentId: student._id, courseId });
+    const student = await Student.findOne({ email });
+    if (!student) {
+      return res.status(404).json({ error: 'Invalid student' });
+    }
+
+    // Prevent duplicate enrollment
+    const alreadyEnrolled = await EnrolledCourse.findOne({
+      studentId: student._id,
+      courseId
+    });
     if (alreadyEnrolled) {
       return res.status(400).json({ error: 'Already enrolled in this course' });
     }
 
+    // Create enrollment in EnrolledCourse
     const enrolledCourse = new EnrolledCourse({
       studentId: student._id,
       courseId,
       paymentId,
-      paymentStatus: 'paid',
+      paymentStatus: 'paid'
     });
-
     await enrolledCourse.save();
-    await Enquiry.findOneAndUpdate({ email }, { status: 'enrolled' });
 
-    // Also update Student document (optional)
-    student.enrolmentId.push(enrolledCourse._id);
+    // Update Student.courseEnrolled array
+    student.courseEnrolled.push(enrolledCourse._id);
     await student.save();
 
-    res.status(201).json({ message: 'Enrollment successful', enrolledCourse });
+    // Optional: update Enquiry status
+    Enquiry.findOneAndUpdate({ email }, { status: 'enrolled' })
+      .catch(err => console.warn('Enquiry update failed:', err));
+
+    res.status(201).json({
+      message: 'Enrollment successful',
+      enrolledCourse
+    });
+
   } catch (err) {
     console.error('Enrollment error:', err);
     res.status(500).json({ error: 'Enrollment failed' });

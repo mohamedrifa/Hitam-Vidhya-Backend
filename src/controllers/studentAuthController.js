@@ -18,7 +18,7 @@ const transporter = nodemailer.createTransport({
 });
 
 // Helper functions
-const sendEmail = async (mailTo,subject, html) => {
+const sendEmail = async (mailTo, subject, html) => {
   try {
     await transporter.sendMail({
       from: `"Hitam Vidhya" <${process.env.NOREPLY_EMAIL || 'noreply@hitamvidhya.com'}>`,
@@ -33,31 +33,16 @@ const sendEmail = async (mailTo,subject, html) => {
   }
 };
 
+const generateOTP = () => String(Math.floor(100000 + Math.random() * 900000));
 
-const generateOTP = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-};
-
-
+// Register Student
 const register = async (req, res) => {
   try {
     const {
-      name,
-      gender,
-      email,
-      mobile,
-      alternateMobile,
-      dob,
-      profilePicture,
-      linkedinProfile,
-      twitterProfile,
-      instagramProfile,
-      address,
-      educationDetails,
-      parentDetails,
-      password
+      name, gender, email, mobile, alternateMobile, dob, profilePicture,
+      linkedinProfile, twitterProfile, instagramProfile, address,
+      educationDetails, parentDetails, password
     } = req.body;
-
 
     // Check if student already exists
     const existingStudent = await Student.findOne({ email });
@@ -68,26 +53,15 @@ const register = async (req, res) => {
         code: 'STUDENT_EXISTS'
       });
     }
-    
+
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
     // Create new student
     const student = new Student({
-      name,
-      gender,
-      email,
-      mobile,
-      alternateMobile,
-      dob,
-      profilePicture,
-      linkedinProfile,
-      twitterProfile,
-      instagramProfile,
-      address,
-      educationDetails,
-      parentDetails,
-      password: hashedPassword
+      name, gender, email, mobile, alternateMobile, dob, profilePicture,
+      linkedinProfile, twitterProfile, instagramProfile, address,
+      educationDetails, parentDetails, password: hashedPassword
     });
 
     await student.save();
@@ -96,12 +70,7 @@ const register = async (req, res) => {
     const otp = generateOTP();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins expiry
 
-    const otpRecord = new OTP({
-      email,
-      otp,
-      expiresAt
-    });
-
+    const otpRecord = new OTP({ email, otp, expiresAt });
     await otpRecord.save();
 
     // Send OTP email
@@ -123,15 +92,7 @@ const register = async (req, res) => {
       });
     }
 
-    if (!emailSent) {
-      return res.status(500).json({
-        success: false,
-        message: 'Failed to send OTP email',
-        code: 'EMAIL_FAILED'
-      });
-    }
-    
-    res.status(201).json({ 
+    res.status(201).json({
       success: true,
       message: 'Student registered. Please check your email for OTP.',
       data: {
@@ -140,7 +101,7 @@ const register = async (req, res) => {
       }
     });
 
-  } catch (error) {     
+  } catch (error) {
     console.error('Registration error:', error);
     res.status(500).json({
       success: false,
@@ -150,7 +111,7 @@ const register = async (req, res) => {
   }
 };
 
-
+// Update Student Profile
 const updateStudentProfile = async (req, res) => {
   try {
     const student = req.student;
@@ -163,45 +124,33 @@ const updateStudentProfile = async (req, res) => {
       });
     }
 
-    // ✅ Directly updatable top-level fields
+    // Directly updatable top-level fields
     const updatableFields = [
-      'name',
-      'gender',
-      'mobile',
-      'alternateMobile',
-      'dob',
-      'profilePicture',
-      'linkedinProfile',
-      'twitterProfile',
-      'instagramProfile',
-      'address',
-      'parentDetails'
+      'name', 'gender', 'mobile', 'alternateMobile', 'dob', 'profilePicture',
+      'linkedinProfile', 'twitterProfile', 'instagramProfile', 'address', 'parentDetails'
     ];
 
-    // ✅ Apply flat field updates
+    // Apply flat field updates
     updatableFields.forEach(field => {
       if (req.body[field] !== undefined) {
         student[field] = req.body[field];
       }
     });
 
-    // ✅ Safely update educationDetails subfields
+    // Safely update educationDetails subfields
     const ed = req.body.educationDetails;
-
     if (ed?.tenth) {
       student.educationDetails.tenth = {
         ...student.educationDetails.tenth,
         ...ed.tenth
       };
     }
-
     if (ed?.twelfth) {
       student.educationDetails.twelfth = {
         ...student.educationDetails.twelfth,
         ...ed.twelfth
       };
     }
-
     if (ed?.bachelors) {
       student.educationDetails.bachelors = {
         ...student.educationDetails.bachelors,
@@ -221,7 +170,7 @@ const updateStudentProfile = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('🔥 Update error:', error);
+    console.error('Update error:', error);
     res.status(500).json({
       success: false,
       message: 'Server error during update',
@@ -230,15 +179,11 @@ const updateStudentProfile = async (req, res) => {
   }
 };
 
-
-
-
-
 // Verify OTP
 const verifyOTP = async (req, res) => {
   try {
     const { email, otp } = req.body;
-    
+
     if (!email || !otp) {
       return res.status(400).json({
         success: false,
@@ -246,7 +191,7 @@ const verifyOTP = async (req, res) => {
         code: 'EMAIL_OTP_REQUIRED'
       });
     }
-    
+
     // Find user
     const user = await Student.findOne({ email });
     if (!user) {
@@ -256,7 +201,7 @@ const verifyOTP = async (req, res) => {
         code: 'USER_NOT_FOUND'
       });
     }
-    
+
     // Check if already verified
     if (user.isVerified) {
       return res.status(400).json({
@@ -265,14 +210,14 @@ const verifyOTP = async (req, res) => {
         code: 'ALREADY_VERIFIED'
       });
     }
-    
+
     // Find valid OTP
-    const otpRecord = await OTP.findOne({ 
-      email, 
+    const otpRecord = await OTP.findOne({
+      email,
       otp,
       expiresAt: { $gt: new Date() }
     });
-    
+
     if (!otpRecord) {
       return res.status(400).json({
         success: false,
@@ -280,22 +225,21 @@ const verifyOTP = async (req, res) => {
         code: 'INVALID_OTP'
       });
     }
-    
+
     // Mark user as verified
     user.isVerified = true;
     await user.save();
-    
-    // Delete the OTP record (though TTL will handle it)
+
+    // Delete the OTP record
     await OTP.deleteOne({ _id: otpRecord._id });
-    
-    // Generate auth token
+
+    // Generate auth token with studentId
     const authToken = jwt.sign(
       { studentId: user._id },
-      process.env.JWT_SECRET,
-     
+      process.env.JWT_SECRET
     );
-    
-    res.json({ 
+
+    res.json({
       success: true,
       message: 'Email verified successfully',
       data: {
@@ -322,7 +266,7 @@ const verifyOTP = async (req, res) => {
 const resendOTP = async (req, res) => {
   try {
     const { email } = req.body;
-    
+
     if (!email) {
       return res.status(400).json({
         success: false,
@@ -330,42 +274,37 @@ const resendOTP = async (req, res) => {
         code: 'EMAIL_REQUIRED'
       });
     }
-    
+
     // Find user
-    const students = await Student.findOne({ email });
-    if (!students) {
+    const student = await Student.findOne({ email });
+    if (!student) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
-        code: 'Student_NOT_FOUND'
+        code: 'STUDENT_NOT_FOUND'
       });
     }
-    
+
     // Check if already verified
-    if (students.isVerified) {
+    if (student.isVerified) {
       return res.status(400).json({
         success: false,
         message: 'Email is already verified',
         code: 'ALREADY_VERIFIED'
       });
     }
-    
+
     // Delete any existing OTPs for this email
     await OTP.deleteMany({ email });
-    
+
     // Generate new OTP
     const otp = generateOTP();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-    
+
     // Store OTP
-    const otpRecord = new OTP({
-      email,
-      otp,
-      expiresAt
-    });
-    
+    const otpRecord = new OTP({ email, otp, expiresAt });
     await otpRecord.save();
-    
+
     // Send OTP email
     const emailSent = await sendEmail(
       email,
@@ -384,7 +323,7 @@ const resendOTP = async (req, res) => {
         code: 'EMAIL_FAILED'
       });
     }
-    
+
     res.json({
       success: true,
       message: 'New OTP sent successfully'
@@ -399,10 +338,11 @@ const resendOTP = async (req, res) => {
   }
 };
 
+// Student Login
 const login = async (req, res) => {
   try {
     const { email, password } = req.body;
-    
+
     if (!email || !password) {
       return res.status(400).json({
         success: false,
@@ -410,19 +350,19 @@ const login = async (req, res) => {
         code: 'CREDENTIALS_REQUIRED'
       });
     }
-    
+
     // Find student
-    const students = await Student.findOne({ email });
-    if (!students) {
+    const student = await Student.findOne({ email });
+    if (!student) {
       return res.status(401).json({
         success: false,
         message: 'Invalid credentials',
         code: 'INVALID_CREDENTIALS'
       });
     }
-    
+
     // Check password
-    const isMatch = await bcrypt.compare(password, students.password);
+    const isMatch = await bcrypt.compare(password, student.password);
     if (!isMatch) {
       return res.status(401).json({
         success: false,
@@ -430,32 +370,31 @@ const login = async (req, res) => {
         code: 'INVALID_CREDENTIALS'
       });
     }
-    
-    // ✅ Check if email is verified using correct field
-    if (!students.isVerified) {
+
+    // Check if email is verified
+    if (!student.isVerified) {
       return res.status(403).json({
         success: false,
         message: 'Please verify your email first',
         code: 'EMAIL_NOT_VERIFIED'
       });
     }
-    
-    // Generate auth token
+
+    // Generate auth token with studentId
     const token = jwt.sign(
-      { studentId: students._id },
-      process.env.JWT_SECRET,
-    
+      { studentId: student._id },
+      process.env.JWT_SECRET
     );
-    
-    res.json({ 
+
+    res.json({
       success: true,
       message: 'Login successful',
       data: {
-        students: {
-          id: students._id,
-          name: students.name,
-          email: students.email,
-          verified: students.isVerified // 🟢 updated here too
+        student: {
+          id: student._id,
+          name: student.name,
+          email: student.email,
+          verified: student.isVerified
         },
         token
       }
@@ -470,15 +409,11 @@ const login = async (req, res) => {
   }
 };
 
-
 // Forgot Password with OTP
 const forgotPassword = async (req, res) => {
   try {
     const { email } = req.body;
 
-   
-    
-    
     if (!email) {
       return res.status(400).json({
         success: false,
@@ -486,31 +421,26 @@ const forgotPassword = async (req, res) => {
         code: 'EMAIL_REQUIRED'
       });
     }
-    
+
     // Find user
-    const students = await Student.findOne({ email });
-    if (!students) {
+    const student = await Student.findOne({ email });
+    if (!student) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
-        code: 'Student_NOT_FOUND'
+        code: 'STUDENT_NOT_FOUND'
       });
     }
 
     // Delete any existing OTPs for this email
     await OTP.deleteMany({ email });
-    
+
     // Generate OTP
     const otp = generateOTP();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-    
+
     // Store OTP
-    const otpRecord = new OTP({
-      email,
-      otp,
-      expiresAt
-    });
-    
+    const otpRecord = new OTP({ email, otp, expiresAt });
     await otpRecord.save();
 
     // Send OTP email
@@ -532,7 +462,7 @@ const forgotPassword = async (req, res) => {
       });
     }
 
-    res.json({ 
+    res.json({
       success: true,
       message: 'Password reset OTP sent to your email'
     });
@@ -550,7 +480,7 @@ const forgotPassword = async (req, res) => {
 const resetPassword = async (req, res) => {
   try {
     const { email, otp, newPassword } = req.body;
-    
+
     if (!email || !otp || !newPassword) {
       return res.status(400).json({
         success: false,
@@ -560,22 +490,22 @@ const resetPassword = async (req, res) => {
     }
 
     // Find user
-    const students = await Student.findOne({ email });
-    if (!students) {
+    const student = await Student.findOne({ email });
+    if (!student) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
-        code: 'Student_NOT_FOUND'
+        code: 'STUDENT_NOT_FOUND'
       });
     }
 
     // Find valid OTP
-    const otpRecord = await OTP.findOne({ 
-      email, 
+    const otpRecord = await OTP.findOne({
+      email,
       otp,
       expiresAt: { $gt: new Date() }
     });
-    
+
     if (!otpRecord) {
       return res.status(400).json({
         success: false,
@@ -588,20 +518,20 @@ const resetPassword = async (req, res) => {
     const hashedPassword = await bcrypt.hash(newPassword, 12);
 
     // Update password
-    students.password = hashedPassword;
-    await students.save();
+    student.password = hashedPassword;
+    await student.save();
 
     // Delete the OTP record
     await OTP.deleteOne({ _id: otpRecord._id });
 
     // Send confirmation email
     await sendEmail(
-      students.email,
+      student.email,
       'Password Changed',
       `<p>Your password has been successfully changed.</p>`
     );
 
-    res.json({ 
+    res.json({
       success: true,
       message: 'Password updated successfully'
     });
@@ -615,11 +545,12 @@ const resetPassword = async (req, res) => {
   }
 };
 
+// Change Password
 const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
     const studentId = req.student._id; // From auth middleware
-    
+
     if (!currentPassword || !newPassword) {
       return res.status(400).json({
         success: false,
@@ -629,17 +560,17 @@ const changePassword = async (req, res) => {
     }
 
     // Find user
-    const students = await Student.findById(studentId);
-    if (!students) {
+    const student = await Student.findById(studentId);
+    if (!student) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
-        code: 'Student_NOT_FOUND'
+        code: 'STUDENT_NOT_FOUND'
       });
     }
 
     // Verify current password
-    const isMatch = await bcrypt.compare(currentPassword, students.password);
+    const isMatch = await bcrypt.compare(currentPassword, student.password);
     if (!isMatch) {
       return res.status(400).json({
         success: false,
@@ -652,17 +583,17 @@ const changePassword = async (req, res) => {
     const hashedPassword = await bcrypt.hash(newPassword, 12);
 
     // Update password
-    students.password = hashedPassword;
-    await students.save();
+    student.password = hashedPassword;
+    await student.save();
 
     // Send confirmation email
     await sendEmail(
-      students.email,
+      student.email,
       'Password Changed',
       `<p>Your password has been successfully changed.</p>`
     );
 
-    res.json({ 
+    res.json({
       success: true,
       message: 'Password changed successfully'
     });
@@ -676,23 +607,23 @@ const changePassword = async (req, res) => {
   }
 };
 
-// Get current user
-const getCurrentStudent= async (req, res) => {
+// Get current student
+const getCurrentStudent = async (req, res) => {
   try {
     const studentId = req.student._id; // retrieved from authenticated middleware
 
-    const students = await Student.findById(studentId).select('-password');
-    if (!students) {
+    const student = await Student.findById(studentId).select('-password');
+    if (!student) {
       return res.status(404).json({
         success: false,
         message: 'Student not found',
-        code: 'Student_NOT_FOUND'
+        code: 'STUDENT_NOT_FOUND'
       });
     }
-    
+
     res.json({
       success: true,
-      data: students
+      data: student
     });
   } catch (error) {
     console.error('Get student error:', error);

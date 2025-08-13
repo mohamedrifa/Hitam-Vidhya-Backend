@@ -1,6 +1,8 @@
 const Enquiry = require('../models/enquiry');
 const nodemailer = require('nodemailer');
 require("dotenv").config()
+const { startOfMonth, endOfMonth, startOfWeek, endOfWeek, subMonths } = require('date-fns');
+const EnrolledCourse = require('../models/enrolledCourse');
 
 // 🔐 Email Transporter
 const transporter = nodemailer.createTransport({
@@ -91,30 +93,67 @@ const createEnquiry = async(req, res) => {
 // @desc    Get all enquiries with filters and pagination
 // @route   GET /api/enquiries
 // @access  Private/Admin 
-const getEnquiries = async(req, res) => {
-    const { status, startDate, endDate, page = 1, limit = 10 } = req.query;
-    
+// @desc    Get all enquiries with filters and pagination
+// @route   GET /api/enquiries
+// @access  Private/Admin
+const getEnquiries = async (req, res) => {
+  try {
+    const page  = Number(req.query.page)  || 1;
+    const limit = Number(req.query.limit) || 10;
+    const skip  = (page - 1) * limit;
 
-    const query = {};
-    if (status) query.status = status;
-    if (startDate && endDate) {
-        query.date = {
-            $gte: new Date(startDate),
-            $lte: new Date(endDate)
-        };
+    let filter = {};
+
+    // STATUS FILTER
+    if (req.query.status && req.query.status !== 'all') {
+      filter.status = req.query.status;
     }
 
-    const options = {
-        page: parseInt(page),
-        limit: parseInt(limit),
-        sort: { createdAt: -1 },
-        populate: 'courseID'
-    };
+    // DATE FILTER (only if provided)
+    if (req.query.startDate && req.query.endDate) {
+      const start = new Date(req.query.startDate);
+      const end = new Date(req.query.endDate);
+      end.setHours(23, 59, 59, 999);
 
-    const enquiries = await Enquiry.paginate(query, options);
+      // Filter on createdAt (submission date)
+      filter.createdAt = { $gte: start, $lte: end };
 
-    res.json(enquiries);
+      // If you want to filter on preferred date instead:
+      // filter.date = { $gte: start, $lte: end };
+    }
+
+    console.log("🔍 Applied Filters:", filter);
+
+    const [docs, totalDocs] = await Promise.all([
+      Enquiry.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate('courseID')
+        .lean(),
+      Enquiry.countDocuments(filter),
+    ]);
+
+    const totalPages = Math.max(1, Math.ceil(totalDocs / limit));
+
+    return res.json({
+      docs,
+      totalDocs,
+      limit,
+      page,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPrevPage: page > 1,
+      nextPage: page < totalPages ? page + 1 : null,
+      prevPage: page > 1 ? page - 1 : null,
+    });
+
+  } catch (err) {
+    console.error('❌ Error fetching enquiries:', err);
+    return res.status(500).json({ success: false, message: 'Server error' });
+  }
 };
+
 
 // @desc    Update enquiry status
 // @route   PUT /api/enquiries/:id
@@ -148,45 +187,37 @@ const deleteEnquiry = async(req, res) => {
 
     res.json({ message: 'Enquiry removed' });
 };
-
-// @desc    Get enquiry stats (total, monthly, weekly, by status)
-// @route   GET /api/enquiries/stats
-// @access  Private/Admin
+// GET /enquiries/stats
 const getEnquiryStats = async (req, res) => {
-  const now = new Date();
-
-  // This month
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-
-  // Last month
-  const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
-
-  // This week
-  const startOfWeek = new Date(now);
-  startOfWeek.setDate(now.getDate() - now.getDay());
-  startOfWeek.setHours(0, 0, 0, 0);
-  const endOfWeek = new Date(startOfWeek);
-  endOfWeek.setDate(startOfWeek.getDate() + 6);
-  endOfWeek.setHours(23, 59, 59, 999);
-
   try {
-    const [
-      totalEnquiriesThisMonth,
-      weeklyEnquiries,
-      enrolledCount,
-      notInterestedCount,
-      currentMonthEnrolled,
-      lastMonthEnrolled
-    ] = await Promise.all([
-      Enquiry.countDocuments({ createdAt: { $gte: startOfMonth, $lte: endOfMonth } }),
-      Enquiry.countDocuments({ createdAt: { $gte: startOfWeek, $lte: endOfWeek } }),
-      Enquiry.countDocuments({ status: 'enrolled' }),
-      Enquiry.countDocuments({ status: 'not_interested' }),
-      Enquiry.countDocuments({ status: 'enrolled', createdAt: { $gte: startOfMonth, $lte: endOfMonth } }),
-      Enquiry.countDocuments({ status: 'enrolled', createdAt: { $gte: startOfLastMonth, $lte: endOfLastMonth } }),
-    ]);
+    const now = new Date();
+
+    // Total Enquiries This Month
+    const totalEnquiriesThisMonth = await Enquiry.countDocuments({
+      createdAt: { $gte: startOfMonth(now), $lte: endOfMonth(now) }
+    });
+
+    // Weekly Enquiries
+    const weeklyEnquiries = await Enquiry.countDocuments({
+      createdAt: { $gte: startOfWeek(now), $lte: endOfWeek(now) }
+    });
+
+    // Enrolled Students
+    const enrolledCount = await Enquiry.countDocuments({ status: 'enrolled' });
+
+    // Not Interested
+    const notInterestedCount = await Enquiry.countDocuments({ status: 'not_interested' });
+
+    // Current Month Enrolled Courses
+    const currentMonthEnrolled = await EnrolledCourse.countDocuments({
+      createdAt: { $gte: startOfMonth(now), $lte: endOfMonth(now) }
+    });
+
+    // Last Month Enrolled Courses
+    const lastMonth = subMonths(now, 1);
+    const lastMonthEnrolled = await EnrolledCourse.countDocuments({
+      createdAt: { $gte: startOfMonth(lastMonth), $lte: endOfMonth(lastMonth) }
+    });
 
     res.json({
       totalEnquiriesThisMonth,
@@ -196,11 +227,13 @@ const getEnquiryStats = async (req, res) => {
       currentMonthEnrolled,
       lastMonthEnrolled
     });
-  } catch (error) {
-    console.error('Error fetching enquiry stats:', error);
+
+  } catch (err) {
+    console.error('Error fetching enquiry stats:', err);
     res.status(500).json({ error: 'Failed to fetch enquiry stats' });
   }
 };
+
 
 module.exports = {
     createEnquiry,
