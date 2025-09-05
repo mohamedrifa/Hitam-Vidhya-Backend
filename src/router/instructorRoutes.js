@@ -1,21 +1,21 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const instructorController = require('../controllers/instructorController');
-const instructorAuth = require('../middlewares/instrutorAuthMiddleware');
 
-// Registration & OTP
-router.post('/register', instructorController.register);
-router.post('/verify-otp', instructorController.verifyOTP);
-router.post('/resend-otp', instructorController.resendOTP);
+const {
+  addInstructorByAdmin,
+  login,
+  forgotPassword,
+  resetPassword,
+  getCurrentInstructor,
+  getAllInstructors
+} = require("../controllers/instructorController");
 
-// Login
-router.post('/login', instructorController.login);
-
-// Forgot/Reset Password
-router.post('/forgot-password', instructorController.forgotPassword);
-router.post('/reset-password', instructorController.resetPassword);
-
-// Get current instructor (protected)
-router.get('/me', instructorAuth, instructorController.getCurrentInstructor);
+// Routes
+router.post("/add", addInstructorByAdmin);        // ✅ function
+router.post("/login", login);                     // ✅ function
+router.post("/forgot-password", forgotPassword);  // ✅ function
+router.post("/reset-password", resetPassword);    // ✅ function
+router.get("/me", getCurrentInstructor);          // ✅ function
+router.get("/all", getAllInstructors);            // ✅ function
 
 module.exports = router;
