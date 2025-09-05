@@ -45,6 +45,11 @@ const courseSchema = new mongoose.Schema({
     type: String,
     default: 'default-course.jpg'
   },
+  emi_option: {
+    type: String,
+    enum: ['none', '3 months', '6 months'],
+    default: 'none',
+  },
   createdAt: {
     type: Date,
     default: Date.now
