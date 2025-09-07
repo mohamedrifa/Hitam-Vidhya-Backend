@@ -1,12 +1,13 @@
-const bcrypt = require('bcryptjs');
-const Instructor = require('../models/instructor');
-const OTP = require('../models/otp');
-const nodemailer = require('nodemailer');
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const Instructor = require("../models/instructor");
+const OTP = require("../models/otp");
+const nodemailer = require("nodemailer");
 require("dotenv").config();
 
 // Email transporter
 const transporter = nodemailer.createTransport({
-  host: 'smtp.hitamvidhya.com',
+  host: "smtp.hitamvidhya.com",
   port: 465,
   secure: true,
   auth: {
@@ -19,14 +20,14 @@ const transporter = nodemailer.createTransport({
 const sendEmail = async (emailto, subject, html) => {
   try {
     await transporter.sendMail({
-      from: `"Hitam Vidhya" <${process.env.NOREPLY_EMAIL || 'noreply@hitamvidhya.com'}>`,
+      from: `"Hitam Vidhya" <${process.env.NOREPLY_EMAIL || "noreply@hitamvidhya.com"}>`,
       to: emailto,
       subject,
       html,
     });
     return true;
   } catch (error) {
-    console.error('Email sending failed:', error);
+    console.error("Email sending failed:", error);
     return false;
   }
 };
@@ -38,7 +39,7 @@ const addInstructorByAdmin = async (req, res) => {
 
     const existingUser = await Instructor.findOne({ email });
     if (existingUser) {
-      return res.status(400).json({ success: false, message: 'Instructor already exists' });
+      return res.status(400).json({ success: false, message: "Instructor already exists" });
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
@@ -49,58 +50,66 @@ const addInstructorByAdmin = async (req, res) => {
       password: hashedPassword,
       bio,
       profilePic,
-      isVerified: true, // ✅ directly verified
+      isVerified: true, // ✅ directly verified by admin
     });
 
     await user.save();
 
     res.status(201).json({
       success: true,
-      message: 'Instructor added successfully',
+      message: "Instructor added successfully",
       data: {
         id: user._id,
         name: user.name,
-        email: user.email
-      }
+        email: user.email,
+      },
     });
   } catch (error) {
-    console.error('Add instructor error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Add instructor error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// ✅ Instructor Login (no JWT)
+// ✅ Instructor Login (with JWT)
 const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
     const user = await Instructor.findOne({ email });
     if (!user) {
-      return res.status(401).json({ success: false, message: 'Invalid credentials' });
+      return res.status(401).json({ success: false, message: "Invalid credentials" });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      return res.status(401).json({ success: false, message: 'Invalid credentials' });
+      return res.status(401).json({ success: false, message: "Invalid credentials" });
     }
 
     if (!user.isVerified) {
-      return res.status(403).json({ success: false, message: 'Your account is not verified by admin yet' });
+      return res.status(403).json({ success: false, message: "Your account is not verified by admin yet" });
     }
+
+    // ✅ Create JWT
+    const token = jwt.sign(
+      { id: user._id, email: user.email, role: "instructor" },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
 
     res.json({
       success: true,
-      message: 'Login successful',
+      message: "Login successful",
+      token, // return JWT token
       data: {
         id: user._id,
         name: user.name,
         email: user.email,
-        isVerified: user.isVerified
-      }
+        isVerified: user.isVerified,
+      },
     });
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Login error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
@@ -111,7 +120,7 @@ const forgotPassword = async (req, res) => {
     const user = await Instructor.findOne({ email });
 
     if (!user) {
-      return res.status(404).json({ success: false, message: 'Instructor not found' });
+      return res.status(404).json({ success: false, message: "Instructor not found" });
     }
 
     await OTP.deleteMany({ email });
@@ -124,18 +133,18 @@ const forgotPassword = async (req, res) => {
 
     const emailSent = await sendEmail(
       email,
-      'Password Reset OTP',
+      "Password Reset OTP",
       `<p>Your OTP is: <strong>${otp}</strong>. It will expire in 10 minutes.</p>`
     );
 
     if (!emailSent) {
-      return res.status(500).json({ success: false, message: 'Failed to send OTP' });
+      return res.status(500).json({ success: false, message: "Failed to send OTP" });
     }
 
-    res.json({ success: true, message: 'OTP sent to your email' });
+    res.json({ success: true, message: "OTP sent to your email" });
   } catch (error) {
-    console.error('Forgot password error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Forgot password error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
@@ -146,12 +155,12 @@ const resetPassword = async (req, res) => {
 
     const user = await Instructor.findOne({ email });
     if (!user) {
-      return res.status(404).json({ success: false, message: 'Instructor not found' });
+      return res.status(404).json({ success: false, message: "Instructor not found" });
     }
 
     const otpRecord = await OTP.findOne({ email, otp, expiresAt: { $gt: new Date() } });
     if (!otpRecord) {
-      return res.status(400).json({ success: false, message: 'Invalid or expired OTP' });
+      return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
     }
 
     user.password = await bcrypt.hash(newPassword, 12);
@@ -159,48 +168,42 @@ const resetPassword = async (req, res) => {
 
     await OTP.deleteOne({ _id: otpRecord._id });
 
-    await sendEmail(user.email, 'Password Changed', `<p>Your password has been successfully updated.</p>`);
+    await sendEmail(user.email, "Password Changed", `<p>Your password has been successfully updated.</p>`);
 
-    res.json({ success: true, message: 'Password updated successfully' });
+    res.json({ success: true, message: "Password updated successfully" });
   } catch (error) {
-    console.error('Reset password error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Reset password error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// ✅ Get Instructor Profile (no JWT, just by query param or email)
+// ✅ Get Instructor Profile (protected by JWT)
 const getCurrentInstructor = async (req, res) => {
   try {
-    const { email } = req.query; // 🔹 Example: /api/instructors/me?email=test@mail.com
-
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Email is required in query' });
-    }
-
-    const user = await Instructor.findOne({ email }).select('-password');
+    const user = await Instructor.findById(req.instructor.id).select("-password");
     if (!user) {
-      return res.status(404).json({ success: false, message: 'Instructor not found' });
+      return res.status(404).json({ success: false, message: "Instructor not found" });
     }
 
     res.json({ success: true, data: user });
   } catch (error) {
-    console.error('Get instructor error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
-  };
+    console.error("Get instructor error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
 
-}
-// ✅ Get All Instructors
+// ✅ Get All Instructors (protected)
 const getAllInstructors = async (req, res) => {
   try {
-    const instructors = await Instructor.find().select('-password'); // hide password
+    const instructors = await Instructor.find().select("-password");
     res.json({
       success: true,
       count: instructors.length,
-      data: instructors
+      data: instructors,
     });
   } catch (error) {
-    console.error('Get all instructors error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Get all instructors error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
@@ -211,6 +214,5 @@ module.exports = {
   forgotPassword,
   resetPassword,
   getCurrentInstructor,
-  getAllInstructors
+  getAllInstructors,
 };
-    
