@@ -1,3 +1,4 @@
+// controllers/instructorController.js
 const mongoose = require('mongoose');
 const { isValidObjectId } = mongoose;
 const bcrypt = require('bcryptjs');
@@ -15,7 +16,7 @@ const StudentProgress = require('../models/studentProgress');
 
 // Email transporter
 const transporter = nodemailer.createTransport({
-  host: 'smtp.hitamvidhya.com',
+  host: "smtp.hitamvidhya.com",
   port: 465,
   secure: true,
   auth: {
@@ -28,32 +29,32 @@ const transporter = nodemailer.createTransport({
 const sendEmail = async (emailto, subject, html) => {
   try {
     await transporter.sendMail({
-      from: `"Hitam Vidhya" <${process.env.NOREPLY_EMAIL || 'noreply@hitamvidhya.com'}>`,
+      from: `"Hitam Vidhya" <${process.env.NOREPLY_EMAIL || "noreply@hitamvidhya.com"}>`,
       to: emailto,
       subject,
       html,
     });
     return true;
   } catch (error) {
-    console.error('Email sending failed:', error);
+    console.error("Email sending failed:", error);
     return false;
   }
 };
 
+/* ================== INSTRUCTOR CRUD ================== */
+
 // ✅ Admin: Add Instructor
 const addInstructorByAdmin = async (req, res) => {
   try {
-    const { name, email, password, mobile, courses = [], profilePic = '' } = req.body;
+    const { name, email, password, mobile, courses = [], profilePic = '', bio = '' } = req.body;
 
     if (!name || !email || !password) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Name, email, and password are required' });
+      return res.status(400).json({ success: false, message: 'Name, email, and password are required' });
     }
 
     const existingUser = await Instructor.findOne({ email });
     if (existingUser) {
-      return res.status(400).json({ success: false, message: 'Instructor already exists' });
+      return res.status(400).json({ success: false, message: "Instructor already exists" });
     }
 
     const courseIds = (Array.isArray(courses) ? courses : []).filter((id) => isValidObjectId(id));
@@ -64,6 +65,7 @@ const addInstructorByAdmin = async (req, res) => {
       email,
       password: hashedPassword,
       mobile,
+      bio,
       profilePic,
       isVerified: true,
       courses: courseIds,
@@ -71,14 +73,14 @@ const addInstructorByAdmin = async (req, res) => {
 
     await user.save();
 
-    return res.status(201).json({
+    res.status(201).json({
       success: true,
-      message: 'Instructor added successfully',
+      message: "Instructor added successfully",
       data: { id: user._id, name: user.name, email: user.email },
     });
   } catch (error) {
-    console.error('Add instructor error:', error);
-    return res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Add instructor error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
@@ -88,19 +90,13 @@ const login = async (req, res) => {
     const { email, password } = req.body;
 
     const user = await Instructor.findOne({ email });
-    if (!user) {
-      return res.status(401).json({ success: false, message: 'Invalid credentials' });
-    }
+    if (!user) return res.status(401).json({ success: false, message: "Invalid credentials" });
 
     const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(401).json({ success: false, message: 'Invalid credentials' });
-    }
+    if (!isMatch) return res.status(401).json({ success: false, message: "Invalid credentials" });
 
     if (!user.isVerified) {
-      return res
-        .status(403)
-        .json({ success: false, message: 'Your account is not verified by admin yet' });
+      return res.status(403).json({ success: false, message: 'Your account is not verified by admin yet' });
     }
 
     const token = jwt.sign(
@@ -113,12 +109,7 @@ const login = async (req, res) => {
       success: true,
       message: 'Login successful',
       token,
-      data: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        isVerified: user.isVerified,
-      },
+      data: { id: user._id, name: user.name, email: user.email, isVerified: user.isVerified },
     });
   } catch (error) {
     console.error('Login error:', error);
@@ -151,9 +142,7 @@ const updateInstructorByAdmin = async (req, res) => {
 
     if (typeof password === 'string' && password.length > 0) {
       if (password.length < 6) {
-        return res
-          .status(400)
-          .json({ success: false, message: 'Password must be at least 6 characters' });
+        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
       }
       updates.password = await bcrypt.hash(password, 12);
     }
@@ -215,6 +204,8 @@ const deleteInstructorByAdmin = async (req, res) => {
   }
 };
 
+/* ================== AUTH: PASSWORD ================== */
+
 // ✅ Forgot Password
 const forgotPassword = async (req, res) => {
   try {
@@ -222,7 +213,7 @@ const forgotPassword = async (req, res) => {
     const user = await Instructor.findOne({ email });
 
     if (!user) {
-      return res.status(404).json({ success: false, message: 'Instructor not found' });
+      return res.status(404).json({ success: false, message: "Instructor not found" });
     }
 
     await OTP.deleteMany({ email });
@@ -235,18 +226,18 @@ const forgotPassword = async (req, res) => {
 
     const emailSent = await sendEmail(
       email,
-      'Password Reset OTP',
+      "Password Reset OTP",
       `<p>Your OTP is: <strong>${otp}</strong>. It will expire in 10 minutes.</p>`
     );
 
     if (!emailSent) {
-      return res.status(500).json({ success: false, message: 'Failed to send OTP' });
+      return res.status(500).json({ success: false, message: "Failed to send OTP" });
     }
 
-    res.json({ success: true, message: 'OTP sent to your email' });
+    res.json({ success: true, message: "OTP sent to your email" });
   } catch (error) {
-    console.error('Forgot password error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Forgot password error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
@@ -257,12 +248,12 @@ const resetPassword = async (req, res) => {
 
     const user = await Instructor.findOne({ email });
     if (!user) {
-      return res.status(404).json({ success: false, message: 'Instructor not found' });
+      return res.status(404).json({ success: false, message: "Instructor not found" });
     }
 
     const otpRecord = await OTP.findOne({ email, otp, expiresAt: { $gt: new Date() } });
     if (!otpRecord) {
-      return res.status(400).json({ success: false, message: 'Invalid or expired OTP' });
+      return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
     }
 
     user.password = await bcrypt.hash(newPassword, 12);
@@ -276,19 +267,21 @@ const resetPassword = async (req, res) => {
       `<p>Your password has been successfully updated.</p>`
     );
 
-    res.json({ success: true, message: 'Password updated successfully' });
+    res.json({ success: true, message: "Password updated successfully" });
   } catch (error) {
-    console.error('Reset password error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Reset password error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
+
+/* ================== GETTERS ================== */
 
 // ✅ Get Instructor Profile
 const getCurrentInstructor = async (req, res) => {
   try {
     const user = await Instructor.findById(req.instructor.id).select('-password');
     if (!user) {
-      return res.status(404).json({ success: false, message: 'Instructor not found' });
+      return res.status(404).json({ success: false, message: "Instructor not found" });
     }
 
     res.json({ success: true, data: user });
@@ -323,162 +316,80 @@ const getAllInstructors = async (req, res) => {
       data: instructors,
     });
   } catch (error) {
-    console.error('Get all instructors error:', error);
-    return res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Get all instructors error:", error);
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// ✅ Get Students by CourseId (Instructor only)
+/* ================== STUDENT HELPERS ================== */
+
+// ✅ Get Students by CourseId
 const getStudentsByCourseId = async (req, res) => {
   try {
-    const { courseId } = req.params;
-
-    if (!isValidObjectId(courseId)) {
-      return res.status(400).json({ success: false, message: 'Invalid courseId' });
+    const { id } = req.params; // courseId
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: "Invalid course id" });
     }
 
-    const course = await Course.findById(courseId);
-    if (!course) {
-      return res.status(404).json({ success: false, message: 'Course not found' });
-    }
-
-    // Restrict to instructor’s own course
-    if (req.instructor && course.instructorId?.toString() !== req.instructor._id.toString()) {
-      return res.status(403).json({ success: false, message: 'Not authorized to view this course' });
-    }
-
-    const enrollments = await EnrolledCourse.find({ courseId })
-      .populate('studentId', 'name email mobile profilePicture')
-      .select('studentId paymentId paymentStatus createdAt');
-
-    if (!enrollments.length) {
-      return res.json({ success: true, message: 'No students enrolled yet', students: [] });
-    }
-
-    const students = enrollments.map((enroll) => ({
-      _id: enroll.studentId._id,
-      name: enroll.studentId.name,
-      email: enroll.studentId.email,
-      mobile: enroll.studentId.mobile,
-      profilePicture: enroll.studentId.profilePicture,
-      paymentId: enroll.paymentId,
-      paymentStatus: enroll.paymentStatus,
-      enrolledOn: enroll.createdAt,
-    }));
+    const students = await EnrolledCourse.find({ course: id })
+      .populate("student", "name email mobile")
+      .populate("course", "name category");
 
     return res.json({
       success: true,
-      course: { _id: course._id, title: course.title },
       count: students.length,
-      students,
+      data: students,
     });
   } catch (error) {
-    console.error('Get students by courseId error:', error);
-    return res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Get students by course error:", error);
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// ✅ Update Student Progress (Instructor only)
+// ✅ Update Student Progress
 const updateStudentProgress = async (req, res) => {
   try {
-    const instructorId = req.instructor.id; // from JWT
-    const { studentId, courseId, increment } = req.body;
+    const { enrolledId, progress } = req.body;
 
-    if (!studentId || !courseId || increment == null) {
-      return res.status(400).json({ success: false, message: 'studentId, courseId and increment are required' });
+    if (!isValidObjectId(enrolledId)) {
+      return res.status(400).json({ success: false, message: "Invalid enrollment id" });
+    }
+    if (typeof progress !== "number" || progress < 0 || progress > 100) {
+      return res.status(400).json({ success: false, message: "Progress must be a number between 0 and 100" });
     }
 
-    if (increment <= 0) {
-      return res.status(400).json({ success: false, message: 'Increment must be greater than 0' });
+    const enrollment = await EnrolledCourse.findById(enrolledId);
+    if (!enrollment) {
+      return res.status(404).json({ success: false, message: "Enrollment not found" });
     }
 
-    // Find enrollment
-    const enrolled = await EnrolledCourse.findOne({ studentId, courseId }).populate("courseId", "instructorId");
-    if (!enrolled) {
-      return res.status(404).json({ success: false, message: 'Student is not enrolled in this course' });
-    }
+    const updated = await StudentProgress.findOneAndUpdate(
+      { enrolledId },
+      { progress, updatedAt: new Date() },
+      { new: true, upsert: true, runValidators: true }
+    );
 
-    // Ensure the instructor owns this course
-    if (String(enrolled.courseId.instructorId) !== String(instructorId)) {
-      return res.status(403).json({ success: false, message: 'You are not the instructor for this course' });
-    }
-
-    // Get or create progress doc
-    let progressDoc = await StudentProgress.findOne({ enrolledId: enrolled._id });
-    let newProgress;
-
-    if (!progressDoc) {
-      newProgress = Math.min(increment, 100);
-      progressDoc = new StudentProgress({
-        enrolledId: enrolled._id,
-        progress: newProgress,
-      });
-    } else {
-      newProgress = Math.min(progressDoc.progress + increment, 100);
-      progressDoc.progress = newProgress;
-      progressDoc.updatedAt = new Date();
-    }
-
-    await progressDoc.save();
-
-    res.json({
+    return res.json({
       success: true,
-      message: 'Progress updated successfully',
-      data: {
-        studentId,
-        courseId,
-        progress: progressDoc.progress,
-        updatedAt: progressDoc.updatedAt,
-      },
+      message: "Student progress updated",
+      data: updated,
     });
   } catch (error) {
-    console.error('Update progress error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Update student progress error:", error);
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// ✅ Get Student Progress
-const getStudentProgress = async (req, res) => {
-  try {
-    const { studentId, courseId } = req.query;
-
-    if (!studentId || !courseId) {
-      return res.status(400).json({ success: false, message: 'studentId and courseId are required' });
-    }
-
-    const enrolled = await EnrolledCourse.findOne({ studentId, courseId });
-    if (!enrolled) {
-      return res.status(404).json({ success: false, message: 'Enrollment not found' });
-    }
-
-    const progressDoc = await StudentProgress.findOne({ enrolledId: enrolled._id });
-
-    if (!progressDoc) {
-      return res.json({ success: true, progress: 0, message: 'No progress yet' });
-    }
-
-    res.json({
-      success: true,
-      progress: progressDoc.progress,
-      updatedAt: progressDoc.updatedAt,
-    });
-  } catch (error) {
-    console.error('Get progress error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
-  }
-};
-
-// ✅ Exports
+/* ================== EXPORTS ================== */
 module.exports = {
   addInstructorByAdmin,
   login,
-  updateInstructorByAdmin,
-  deleteInstructorByAdmin,
   forgotPassword,
   resetPassword,
   getCurrentInstructor,
   getAllInstructors,
+  updateInstructorByAdmin,
+  deleteInstructorByAdmin,
   getStudentsByCourseId,
   updateStudentProgress,
-  getStudentProgress,
 };
