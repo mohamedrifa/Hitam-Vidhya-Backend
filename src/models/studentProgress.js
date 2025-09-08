@@ -1,12 +1,30 @@
-const mongoose = require('mongoose');
-const enrolledCourse = require('./enrolledCourse');
+const mongoose = require("mongoose");
 
 const studentProgressSchema = new mongoose.Schema({
-  enrolledId: {type: Schema.Types.ObjectId,  ref: enrolledCourse, required: true },
-  progress: {type: Number, default: 0, min: 0, max: 100},
-  updatedAt: { type: Date, default: Date.now }
+  enrolledId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "EnrolledCourse",   // 👈 reference to enrollment
+    required: true,
+    unique: true             // one progress record per enrollment
+  },
+  progress: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 100                 // max progress capped at 100%
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
 });
 
-const studentProgress = mongoose.model('studentProgress', studentProgressSchema);
+// Auto-update updatedAt
+studentProgressSchema.pre("save", function (next) {
+  this.updatedAt = Date.now();
+  next();
+});
 
-module.exports = studentProgress;
+const StudentProgress = mongoose.model("StudentProgress", studentProgressSchema);
+
+module.exports = StudentProgress;

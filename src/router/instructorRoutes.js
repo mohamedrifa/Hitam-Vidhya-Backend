@@ -4,23 +4,30 @@ const router = express.Router();
 const {
   addInstructorByAdmin,
   login,
+  updateInstructorByAdmin,
+  deleteInstructorByAdmin,
   forgotPassword,
   resetPassword,
   getCurrentInstructor,
   getAllInstructors,
+  getStudentsByCourseId,
+  updateStudentProgress,
+  
 } = require("../controllers/instructorController");
 
-const instructorAuth = require("../middlewares/authInstructor");
+// Routes
+router.post("/add", addInstructorByAdmin);        // ✅ function
+router.post("/login", login);                     // ✅ function
+router.post("/forgot-password", forgotPassword);  // ✅ function
+router.post("/reset-password", resetPassword);    // ✅ function
+router.get("/me", getCurrentInstructor);          // ✅ function
+router.get("/all", getAllInstructors);            // ✅ function
+router.patch('/update/:id', updateInstructorByAdmin);
+router.delete('/delete/:id', deleteInstructorByAdmin);
 
-// Public route
-router.post("/login", login);
-router.post("/add", addInstructorByAdmin);
 
-
-// ✅ All the following require JWT
-router.post("/forgot-password", instructorAuth, forgotPassword);
-router.post("/reset-password", instructorAuth, resetPassword);
-router.get("/me", instructorAuth, getCurrentInstructor);
-router.get("/all", instructorAuth, getAllInstructors);
+router.get('/:id',   getStudentsByCourseId);            // ✅ function
+router.post('/progress/update', updateStudentProgress); // ✅ function
 
 module.exports = router;
+
