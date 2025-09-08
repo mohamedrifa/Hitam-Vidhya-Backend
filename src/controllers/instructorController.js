@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');                         // <-- add this
 const { Types, isValidObjectId } = mongoose;
+const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const Instructor = require('../models/instructor');
 const OTP = require('../models/otp');
@@ -78,6 +79,7 @@ const addInstructorByAdmin = async (req, res) => {
 
 // ✅ Instructor Login (no JWT)
 const login = async (req, res) => {
+  console.log(req);
   try {
     const { email, password } = req.body;
 
@@ -91,19 +93,14 @@ const login = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
-    if (!user.isVerified) {
-      return res.status(403).json({ success: false, message: 'Your account is not verified by admin yet' });
-    }
-
+    const token = jwt.sign(
+      { userId: user._id },
+      process.env.JWT_SECRET,    
+    );
     res.json({
       success: true,
       message: 'Login successful',
-      data: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        isVerified: user.isVerified
-      }
+      token: token,
     });
   } catch (error) {
     console.error('Login error:', error);
