@@ -67,7 +67,6 @@ const addInstructorByAdmin = async (req, res) => {
       mobile,
       bio,
       profilePic,
-      isVerified: true,
       courses: courseIds,
     });
 

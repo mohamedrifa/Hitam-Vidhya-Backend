@@ -7,7 +7,6 @@ const instructorSchema = new mongoose.Schema({
   mobile: { type: String, required: true },
   profilePic: { type: String }, // URL or file path to profile picture
   courses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
-  isVerified: { type: Boolean, default: true }, // ✅ add this
   createdAt: { type: Date, default: Date.now }
 });
 
