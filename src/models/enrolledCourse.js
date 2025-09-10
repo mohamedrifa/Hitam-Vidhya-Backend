@@ -9,6 +9,7 @@ const EnrolledCourseSchema = new Schema({
   paymentType: { type: String, enum: ['fully paid', 'EMI'], required: true },
   amountPaid: {type: Schema.Types.ObjectId, ref:'paymentProgress', required:true },
   enrolledAt: { type: Date, default: Date.now },
+  
 });
 
 module.exports = mongoose.model('EnrolledCourse', EnrolledCourseSchema);

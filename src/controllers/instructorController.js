@@ -94,10 +94,6 @@ const login = async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) return res.status(401).json({ success: false, message: "Invalid credentials" });
 
-    if (!user.isVerified) {
-      return res.status(403).json({ success: false, message: 'Your account is not verified by admin yet' });
-    }
-
     const token = jwt.sign(
       { id: user._id, email: user.email, role: 'instructor' },
       process.env.JWT_SECRET,
