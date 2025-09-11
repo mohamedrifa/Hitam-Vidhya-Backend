@@ -14,39 +14,24 @@ const imagekit = new ImageKit({
   urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT,
 });
 
-// (Optional) Razorpay signature verification
-function verifyRazorpaySignature({ orderId, paymentId, signature }) {
-  if (!orderId || !paymentId || !signature) return false;
-  const secret = process.env.RAZORPAY_KEY_SECRET;
-  if (!secret) return false;
-
-  const body = `${orderId}|${paymentId}`;
-  const expected = crypto.createHmac('sha256', secret).update(body).digest('hex');
-  return expected === signature;
-}
-
-/**
- * Save enrollment after successful payment
- * Accepts: { email, paymentId, courseId } (or courseID)
- * Optionally: { orderId, signature, status }
- */
+// -------------------- ENROLLMENT --------------------
 exports.saveStudentEnrollment = async (req, res) => {
   try {
     const {
       email,
       paymentId,
       courseId: courseIdBody,
-      courseID,          // alias support
-      orderId,           // optional (verify)
-      signature,         // optional (verify)
-      status,            // optional ("success")
+      courseID,           // alias support
+      status,             // optional ("success" | "pending" | "failed")
+      paymentType,        // "fully paid" | "EMI"
+      amountPaid          // numeric
     } = req.body;
 
     const courseId = courseIdBody || courseID;
 
     // 1) Validate required fields
-    if (!email || !paymentId || !courseId) {
-      return res.status(400).json({ error: 'email, paymentId, and courseId are required' });
+    if (!email || !paymentId || !courseId || !amountPaid) {
+      return res.status(400).json({ error: 'email, paymentId, courseId, and amountPaid are required' });
     }
 
     // 2) Validate ObjectId
@@ -54,41 +39,37 @@ exports.saveStudentEnrollment = async (req, res) => {
       return res.status(400).json({ error: 'Invalid courseId' });
     }
 
-    // 3) (Optional) Verify Razorpay signature
-    if (orderId && signature) {
-      const ok = verifyRazorpaySignature({ orderId, paymentId, signature });
-      if (!ok) return res.status(400).json({ error: 'Invalid payment signature' });
-    }
-
-    // 4) Ensure student exists
+    // 3) Ensure student exists
     const student = await Student.findOne({ email });
     if (!student) return res.status(404).json({ error: 'Invalid student' });
 
-    // 5) Ensure course exists
+    // 4) Ensure course exists
     const courseExists = await Course.exists({ _id: courseId });
     if (!courseExists) return res.status(404).json({ error: 'Course not found' });
 
-    // 6) Prevent duplicates
+    // 5) Prevent duplicates
     const alreadyEnrolled = await EnrolledCourse.findOne({ studentId: student._id, courseId });
     if (alreadyEnrolled) return res.status(400).json({ error: 'Already enrolled in this course' });
 
     const paymentUsed = await EnrolledCourse.findOne({ paymentId });
     if (paymentUsed) return res.status(400).json({ error: 'Payment already used' });
 
-    // 7) Create enrollment (save ONCE)
+    // 6) Create enrollment
     const enrolledCourse = new EnrolledCourse({
       studentId: student._id,
       courseId,
       paymentId,
-      paymentStatus: status === 'success' ? 'paid' : 'paid', // change to 'pending' if you confirm via webhook
+      paymentStatus: status === 'failed' ? 'failed' : (status === 'pending' ? 'pending' : 'paid'),
+      paymentType: paymentType || "fully paid",
+      amountPaid: amountPaid
     });
     await enrolledCourse.save();
 
-    // 8) Link to student
+    // 7) Link enrollment to student
     student.courseEnrolled.push(enrolledCourse._id);
     await student.save();
 
-    // 9) Optional: mark enquiry as enrolled
+    // 8) Optional: mark enquiry as enrolled
     Enquiry.findOneAndUpdate({ email }, { status: 'enrolled' })
       .catch(err => console.warn('Enquiry update failed:', err?.message || err));
 
@@ -99,6 +80,7 @@ exports.saveStudentEnrollment = async (req, res) => {
   }
 };
 
+// -------------------- PROFILE --------------------
 exports.updateStudentProfile = async (req, res) => {
   try {
     const userEmail = req.student.email;
@@ -128,9 +110,14 @@ exports.updateStudentProfile = async (req, res) => {
   }
 };
 
+// -------------------- FETCH USERS --------------------
 exports.getEnrolledUsers = async (req, res) => {
   try {
-    const enrolledUsers = await Student.find().lean();
+    // Only fetch students who have at least one enrolled course
+    const enrolledUsers = await Student.find({ courseEnrolled: { $exists: true, $not: { $size: 0 } } })
+      .populate('courseEnrolled')
+      .lean();
+
     return res.json(enrolledUsers);
   } catch (err) {
     console.error('Error fetching enrolled users:', err);
@@ -138,12 +125,12 @@ exports.getEnrolledUsers = async (req, res) => {
   }
 };
 
+// -------------------- EMAIL CHECK --------------------
 exports.checkEmail = async (req, res) => {
   try {
     const { email } = req.body;
     if (!email) return res.status(400).json({ message: 'Email is required' });
 
-    // Do not log full doc (security)
     const student = await Student.findOne({ email }).select('_id email isVerified');
     if (!student) return res.status(401).json({ message: 'Not registered' });
     return res.status(200).json({ message: 'Verified' });
@@ -152,13 +139,14 @@ exports.checkEmail = async (req, res) => {
   }
 };
 
+// -------------------- FETCH COURSES --------------------
 exports.getEnrolledCoursesByStudent = async (req, res) => {
   try {
     const rawId = req.student._id || req.student.id;
     const studentId = new mongoose.Types.ObjectId(rawId);
 
     const enrollments = await EnrolledCourse.find({ studentId }).select(
-      '_id studentId courseId paymentId paymentStatus'
+      '_id studentId courseId paymentId paymentStatus paymentType amountPaid'
     );
 
     if (enrollments.length === 0) {
@@ -175,6 +163,8 @@ exports.getEnrolledCoursesByStudent = async (req, res) => {
         studentId: enroll.studentId,
         paymentId: enroll.paymentId,
         paymentStatus: enroll.paymentStatus,
+        paymentType: enroll.paymentType,
+        amountPaid: enroll.amountPaid,
         course: courseDetail || null,
       };
     });
@@ -188,6 +178,7 @@ exports.getEnrolledCoursesByStudent = async (req, res) => {
   }
 };
 
+// -------------------- PROFILE PICTURE --------------------
 exports.updateProfilePicture = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'No image file provided' });

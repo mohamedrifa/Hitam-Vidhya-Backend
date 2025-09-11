@@ -58,4 +58,4 @@ const courseSchema = new mongoose.Schema({
 
 courseSchema.plugin(mongoosePaginate);
 
-module.exports = mongoose.model('Course', courseSchema);
+module.exports = mongoose.models.Course || mongoose.model("Course", courseSchema);

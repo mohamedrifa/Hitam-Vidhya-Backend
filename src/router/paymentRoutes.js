@@ -1,27 +1,17 @@
-const express = require('express');
-const {
-  createOrder,
-  verifyPayment,
-  getPaymentStatus
-} = require('../controllers/paymentController');
-
+const express = require("express");
 const router = express.Router();
 
-// ----------------- ROUTES -----------------
+const {
+  createOrder,       // Admin creates Razorpay order
+  confirmPayment,    // Student confirms after successful payment
+  getPaymentStatus,  // Get payment details
+} = require("../controllers/paymentController");
 
-// @route   POST /api/payments/create
-// @desc    Create Razorpay order (Full / EMI)
-// @access  Public
-router.post('/create', createOrder);
+// ---------------- ADMIN ROUTE ----------------
+router.post("/", createOrder);
 
-// @route   POST /api/payments/verify
-// @desc    Verify Razorpay payment signature + update DB
-// @access  Public
-router.post('/verify', verifyPayment);
-
-// @route   GET /api/payments/status/:studentId/:courseId
-// @desc    Get student payment/EMI progress for a course
-// @access  Public
-router.get('/status/:studentId/:courseId', getPaymentStatus);
+// ---------------- STUDENT ROUTES ----------------
+router.post("/confirm-payment", confirmPayment);
+router.get("/status/:paymentProgressId", getPaymentStatus);
 
 module.exports = router;

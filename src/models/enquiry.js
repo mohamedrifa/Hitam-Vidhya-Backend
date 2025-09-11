@@ -45,4 +45,4 @@ const enquirySchema = new mongoose.Schema({
 
 enquirySchema.plugin(mongoosePaginate);
 
-module.exports = mongoose.model('Enquiry', enquirySchema);
+module.exports = mongoose.models.Enquiry || mongoose.model('Enquiry', enquirySchema);

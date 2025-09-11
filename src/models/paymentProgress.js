@@ -1,65 +1,47 @@
-const mongoose = require('mongoose');
-const Student = require('./student');
-const EnrolledCourse = require('./enrolledCourse');
+const mongoose = require("mongoose");
 
-const installmentSchema = new mongoose.Schema({
-  month: { type: Number },
-  year: { type: Number },
+const emiSchema = new mongoose.Schema({
+  installmentNo: { type: Number, required: true },
   amount: { type: Number, required: true },
-  status: {
-    type: String,
-    enum: ['pending', 'paid', 'overdue'],
-    default: 'pending',
-  },
-  paidAt: { type: Date },
-  transactionId: { type: String },
+  status: { type: String, enum: ["pending", "paid"], default: "pending" },
+  paidOn: { type: Date, default: null },
 });
 
-const paymentPlanSchema = new mongoose.Schema({
-  studentId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: Student,
-    required: true,
+const paymentProgressSchema = new mongoose.Schema(
+  {
+    studentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Student",
+      required: true,
+    },
+
+    courseId: { // ✅ renamed from CourseId to courseId
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Course", // or EnrolledCourse? Usually store the actual Course
+      required: true,
+    },
+
+    enrolledCourseId: { // optional: will store once student enrolled
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "EnrolledCourse",
+    },
+
+    paymentId: { type: String, required: true },
+
+    totalAmount: { type: Number, required: true },
+    totalPaid: { type: Number, default: 0 },
+    balanceAmount: { type: Number, required: true },
+
+    paymentType: { type: String, enum: ["full", "emi"], required: true },
+    emiPayments: [emiSchema],
   },
-  courseId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: EnrolledCourse,
-    required: true,
-  },
-  paymentType: {
-    type: String,
-    enum: ['full', 'emi'],
-    required: true,
-  },
-  totalAmount: { type: Number, required: true },
-  paidAmount: { type: Number, default: 0 },
-  balanceAmount: { type: Number, required: true },
-  installments: [installmentSchema],
+  { timestamps: true }
+);
 
-  status: {
-    type: String,
-    enum: ['pending', 'in-progress', 'completed'],
-    default: 'pending',
-  },
+// Prevent duplicates (1 student + 1 course)
+paymentProgressSchema.index(
+  { studentId: 1, courseId: 1 },
+  { unique: true }
+);
 
-  createdAt: { type: Date, default: Date.now },
-  updatedAt: { type: Date, default: Date.now },
-});
-
-// auto update status before save
-paymentPlanSchema.pre('save', function (next) {
-  this.balanceAmount = this.totalAmount - this.paidAmount;
-
-  if (this.balanceAmount <= 0) {
-    this.status = 'completed';
-  } else if (this.paidAmount > 0) {
-    this.status = 'in-progress';
-  } else {
-    this.status = 'pending';
-  }
-
-  this.updatedAt = new Date();
-  next();
-});
-
-module.exports = mongoose.model('PaymentPlan', paymentPlanSchema);
+module.exports = mongoose.model("PaymentProgress", paymentProgressSchema);
