@@ -361,17 +361,19 @@ const getAllInstructors = async (req, res) => {
 
 /* ================== STUDENT HELPERS ================== */
 
-// ✅ Get Students by CourseId
+
 const getStudentsByCourseId = async (req, res) => {
   try {
     const { id } = req.params; // courseId
-    if (!isValidObjectId(id)) {
+
+    // Validate ObjectId
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({ success: false, message: "Invalid course id" });
     }
 
-    const students = await EnrolledCourse.find({ course: id })
-      .populate("student", "name email mobile")
-      .populate("course", "name category");
+    const students = await EnrolledCourse.find({ courseId: id })   // ✅ correct field
+      .populate("studentId", "name email mobile")                  // ✅ correct ref
+      .populate("courseId", "name category");                      // ✅ correct ref
 
     return res.json({
       success: true,
@@ -383,6 +385,8 @@ const getStudentsByCourseId = async (req, res) => {
     return res.status(500).json({ success: false, message: "Server error" });
   }
 };
+
+
 
 // ✅ Update Student Progress
 const updateStudentProgress = async (req, res) => {
