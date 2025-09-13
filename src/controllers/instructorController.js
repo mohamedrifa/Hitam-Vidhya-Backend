@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const { isValidObjectId } = mongoose;
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const ImageKit = require('imagekit');
 const nodemailer = require('nodemailer');
 require('dotenv').config();
 
@@ -13,6 +14,12 @@ const Student = require('../models/student');
 const EnrolledCourse = require('../models/enrolledCourse');
 const Course = require('../models/course');
 const StudentProgress = require('../models/studentProgress');
+
+const imagekit = new ImageKit({
+  publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
+  privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
+  urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT,
+});
 
 // Email transporter
 const transporter = nodemailer.createTransport({
@@ -201,6 +208,39 @@ const deleteInstructorByAdmin = async (req, res) => {
 
 /* ================== AUTH: PASSWORD ================== */
 
+const updatePassword = async (req, res) => {
+  try {
+    const instructorId = req.instructor?.id;
+    if (!instructorId) return res.status(401).json({ success: false, message: 'Not authorized' });
+
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+    if (!currentPassword || !newPassword || !confirmPassword)
+      return res.status(400).json({ success: false, message: 'All fields are required' });
+    if (newPassword !== confirmPassword)
+      return res.status(400).json({ success: false, message: 'New passwords do not match' });
+    if (newPassword.length < 8)
+      return res.status(400).json({ success: false, message: 'New password must be at least 8 characters' });
+    if (newPassword === currentPassword)
+      return res.status(400).json({ success: false, message: 'New password must be different from current password' });
+
+    const instructor = await Instructor.findById(instructorId).select('+password');
+    if (!instructor) return res.status(404).json({ success: false, message: 'Instructor not found' });
+
+    const isMatch = await bcrypt.compare(currentPassword, instructor.password);
+    if (!isMatch) return res.status(400).json({ success: false, message: 'Current password is incorrect' });
+
+    // hash new password and save
+    const salt = await bcrypt.genSalt(10);
+    instructor.password = await bcrypt.hash(newPassword, salt);
+    await instructor.save();
+
+    return res.json({ success: true, message: 'Password updated successfully' });
+  } catch (err) {
+    console.error('Update password error:', err);
+    return res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
 // ✅ Forgot Password
 const forgotPassword = async (req, res) => {
   try {
@@ -274,15 +314,18 @@ const resetPassword = async (req, res) => {
 // ✅ Get Instructor Profile
 const getCurrentInstructor = async (req, res) => {
   try {
-    const user = await Instructor.findById(req.instructor.id).select('-password');
-    if (!user) {
+    const instructor = await Instructor.findById(req.instructor.id)
+      .select("-password")
+      .populate("courses", "name"); // only bring back course name
+
+    if (!instructor) {
       return res.status(404).json({ success: false, message: "Instructor not found" });
     }
 
-    res.json({ success: true, data: user });
+    res.json({ success: true, data: instructor });
   } catch (error) {
-    console.error('Get instructor error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error("Get instructor error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
@@ -375,10 +418,59 @@ const updateStudentProgress = async (req, res) => {
   }
 };
 
+const updateProfilePicture = async (req, res) => {
+  try {
+    const instructorId = req.instructor?.id; // set by your auth middleware
+    if (!instructorId) {
+      return res.status(401).json({ success: false, message: 'Not authorized' });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No image file provided' });
+    }
+
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(req.file.mimetype)) {
+      return res.status(400).json({ success: false, message: 'Unsupported file type' });
+    }
+
+    // Upload to ImageKit
+    const uploadedImage = await imagekit.upload({
+      file: req.file.buffer, // Buffer is fine (base64 also works)
+      fileName: `profile_${instructorId}_${Date.now()}.jpg`,
+      folder: '/hitam-vidhya-Instructors/profiles',
+    });
+
+    // Update Instructor document
+    const updated = await Instructor.findByIdAndUpdate(
+      instructorId,
+      { profilePic: uploadedImage.url },
+      { new: true, select: '-password' }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Instructor not found' });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Profile picture uploaded successfully',
+      data: { profilePic: updated.profilePic },
+    });
+  } catch (err) {
+    console.error('Error uploading profile picture:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to upload and update profile picture',
+    });
+  }
+};
+
 /* ================== EXPORTS ================== */
 module.exports = {
   addInstructorByAdmin,
   login,
+  updatePassword,
   forgotPassword,
   resetPassword,
   getCurrentInstructor,
@@ -387,4 +479,5 @@ module.exports = {
   deleteInstructorByAdmin,
   getStudentsByCourseId,
   updateStudentProgress,
+  updateProfilePicture
 };
