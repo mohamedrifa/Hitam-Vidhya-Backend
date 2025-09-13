@@ -38,7 +38,7 @@ router.put(
   updateProfilePicture
 );
 
-router.get('/:id',   getStudentsByCourseId);            // ✅ function
+router.get('/:id',instructorAuth, getStudentsByCourseId);            // ✅ function
 router.post('/progress/update', updateStudentProgress); // ✅ function
 
 module.exports = router;

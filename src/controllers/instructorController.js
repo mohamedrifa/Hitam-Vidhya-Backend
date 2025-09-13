@@ -364,6 +364,7 @@ const getAllInstructors = async (req, res) => {
 // ✅ Get Students by CourseId
 const getStudentsByCourseId = async (req, res) => {
   try {
+    console.log(req.params);
     const { id } = req.params; // courseId
     if (!isValidObjectId(id)) {
       return res.status(400).json({ success: false, message: "Invalid course id" });
