@@ -361,23 +361,77 @@ const getAllInstructors = async (req, res) => {
 
 /* ================== STUDENT HELPERS ================== */
 
-// ✅ Get Students by CourseId
+
 const getStudentsByCourseId = async (req, res) => {
   try {
-    console.log(req.params);
     const { id } = req.params; // courseId
-    if (!isValidObjectId(id)) {
+
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({ success: false, message: "Invalid course id" });
     }
 
-    const students = await EnrolledCourse.find({ course: id })
-      .populate("student", "name email mobile")
-      .populate("course", "name category");
+    const courseObjectId = new mongoose.Types.ObjectId(id);
+
+    // Use model-derived collection names to avoid pluralization mismatches
+    const enrolledCol = EnrolledCourse.collection.name;        // e.g. "enrolledcourses"
+    const usersCol     = mongoose.model("Student").collection.name;       // "users"
+    const coursesCol   = mongoose.model("Course").collection.name;     // "courses"
+    const progressCol  = StudentProgress.collection.name;      // "studentprogresses"
+
+    const rows = await EnrolledCourse.aggregate([
+      { $match: { courseId: courseObjectId } },
+
+      // student
+      { $lookup: {
+          from: usersCol,
+          localField: "studentId",
+          foreignField: "_id",
+          as: "student"
+      }},
+      { $unwind: "$student" },
+
+      // course
+      { $lookup: {
+          from: coursesCol,
+          localField: "courseId",
+          foreignField: "_id",
+          as: "course"
+      }},
+      { $unwind: "$course" },
+
+      // progress (by enrollment _id)
+      { $lookup: {
+          from: progressCol,
+          localField: "_id",
+          foreignField: "enrolledId",
+          as: "progressDoc"
+      }},
+      { $unwind: { path: "$progressDoc", preserveNullAndEmptyArrays: true } },
+
+      // shape the response
+      { $project: {
+          _id: 1,
+          student: {
+            _id: "$student._id",
+            name: "$student.name",
+            email: "$student.email",
+            mobile: "$student.mobile",
+          },
+          course: {
+            _id: "$course._id",
+            name: "$course.name",
+            category: "$course.category",
+          },
+          progress: { $ifNull: ["$progressDoc.progress", 0] },
+          progressUpdatedAt: "$progressDoc.updatedAt",
+        }
+      }
+    ]);
 
     return res.json({
       success: true,
-      count: students.length,
-      data: students,
+      count: rows.length,
+      data: rows,
     });
   } catch (error) {
     console.error("Get students by course error:", error);
