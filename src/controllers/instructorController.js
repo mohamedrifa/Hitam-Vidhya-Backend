@@ -443,7 +443,7 @@ const getStudentsByCourseId = async (req, res) => {
 const updateStudentProgress = async (req, res) => {
   try {
     const { enrolledId, progress } = req.body;
-
+    console.log(req.body);
     if (!isValidObjectId(enrolledId)) {
       return res.status(400).json({ success: false, message: "Invalid enrollment id" });
     }

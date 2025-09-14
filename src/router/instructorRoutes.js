@@ -39,7 +39,7 @@ router.put(
 );
 
 router.get('/:id',instructorAuth, getStudentsByCourseId);            // ✅ function
-router.post('/progress/update', updateStudentProgress); // ✅ function
+router.post('/progress/update',instructorAuth, updateStudentProgress); // ✅ function
 
 module.exports = router;
 

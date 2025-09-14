@@ -1,71 +1,122 @@
-const Attendance = require('../models/Attendance');
-const Student = require('../models/Student');
+// controllers/attendance.controller.js
+const mongoose = require("mongoose");
+const Attendance = require("../models/Attendance");
+const EnrolledCourse = require("../models/enrolledCourse"); // the "enrollment" doc (student+course)
+const Student = require("../models/student");
+const Course = require("../models/course"); // optional, only if you want to project course fields
 
-// Get attendance by date
-const getAttendanceByDate = async (req, res) => {
+function dayRangeUTC(isoDateStr) {
+  const start = new Date(`${isoDateStr}T00:00:00.000Z`);
+  const end = new Date(`${isoDateStr}T23:59:59.999Z`);
+  return { start, end };
+}
+
+function isFutureISODate(isoDateStr) {
+  const today = new Date().toISOString().slice(0, 10);
+  return isoDateStr > today;
+}
+
+/**
+ * GET /attendance/by-enrollment?date=YYYY-MM-DD&enrollmentId=<ObjectId>
+ * Returns a single attendance object for that enrollment on that day (or status=null if not marked).
+ */
+const getAttendanceByDateAndEnrollment = async (req, res) => {
   try {
-    const { date } = req.query;
-    if (!date) return res.status(400).json({ message: 'Date is required' });
-
-    const attendanceDate = new Date(date);
-
-    // Populate student details on attendance
-    const attendanceRecords = await Attendance.find({ date: attendanceDate }).populate('student');
-
-    // If you want to show all students even without attendance, fetch that separately:
-    const students = await Student.find({});
-
-    // Combine attendance with students, assuming status null if no record for that student
-    const results = students.map(student => {
-      const attendance = attendanceRecords.find(a => a.student._id.toString() === student._id.toString());
-      return {
-        studentId: student._id,
-        name: student.name,
-        email: student.email,
-        status: attendance ? attendance.status : null
-      };
-    });
-
-    res.json(results);
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
-
-// Mark or update attendance by MongoDB ObjectId student reference
-const markAttendance = async (req, res) => {
-  try {
-    const { date, attendances } = req.body;
-    if (!date || !attendances)
-      return res.status(400).json({ message: 'Date and attendances are required' });
-
-    const attendanceDate = new Date(date);
-    const results = [];
-
-    for (const att of attendances) {
-      // Validate student ObjectId presence
-      const studentExists = await Student.exists({ _id: att.studentId });
-      if (!studentExists) {
-        return res.status(400).json({ message: `Student ID ${att.studentId} not found.` });
-      }
-
-      const updated = await Attendance.findOneAndUpdate(
-        { date: attendanceDate, student: att.studentId },
-        { status: att.status },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
-      );
-
-      results.push(updated);
+    const { date, enrollmentId } = req.query;
+    if (!date) return res.status(400).json({ message: "Date is required" });
+    if (!enrollmentId) return res.status(400).json({ message: "enrollmentId is required" });
+    if (!mongoose.isValidObjectId(enrollmentId)) {
+      return res.status(400).json({ message: "Invalid enrollmentId" });
+    }
+    if (isFutureISODate(date)) {
+      return res.status(400).json({ message: "Cannot fetch attendance for a future date" });
     }
 
-    res.json({ success: true, results });
+    // Ensure the enrollment exists and pull student/course info
+    const enrollment = await EnrolledCourse.findById(enrollmentId)
+      .populate({ path: "studentId", select: "name email", options: { lean: true } })
+      .populate({ path: "courseId", select: "name category", options: { lean: true } })
+      .lean();
+
+    if (!enrollment) {
+      return res.status(404).json({ message: "Enrollment not found" });
+    }
+
+    const { start, end } = dayRangeUTC(date);
+
+    // Find attendance for that enrollment & day
+    const att = await Attendance.findOne(
+      { enrollment: enrollment._id, date: { $gte: start, $lt: end } },
+      { status: 1, date: 1 }
+    ).lean();
+
+    return res.json({
+      enrollmentId: String(enrollment._id),
+      studentId: String(enrollment.studentId?._id || ""),
+      studentName: enrollment.studentId?.name || "",
+      studentEmail: enrollment.studentId?.email || "",
+      courseId: String(enrollment.courseId?._id || ""),
+      courseName: enrollment.courseId?.name || "",
+      courseCategory: enrollment.courseId?.category || "",
+      date,
+      status: att?.status ?? null,
+    });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error("getAttendanceByDateAndEnrollment error:", error);
+    return res.status(500).json({ message: error.message || "Server error" });
+  }
+};
+const markAttendanceByEnrollment = async (req, res) => {
+  try {
+    const { date, enrollmentId, status } = req.body;
+    if (!date || !enrollmentId || !status) {
+      return res.status(400).json({ message: "date, enrollmentId and status are required" });
+    }
+    if (!mongoose.isValidObjectId(enrollmentId)) {
+      return res.status(400).json({ message: "Invalid enrollmentId" });
+    }
+    if (!["present", "absent"].includes(status)) {
+      return res.status(400).json({ message: "status must be 'present' or 'absent'" });
+    }
+    if (isFutureISODate(date)) {
+      return res.status(400).json({ message: "Cannot mark attendance for a future date" });
+    }
+
+    // Verify the enrollment exists so we can denormalize student/course
+    const enrollment = await EnrolledCourse.findById(enrollmentId)
+      .populate({ path: "studentId", select: "_id" })
+      .populate({ path: "courseId", select: "_id" });
+
+    if (!enrollment) {
+      return res.status(404).json({ message: "Enrollment not found" });
+    }
+
+    // Normalize the stored date to UTC midnight for uniqueness
+    const { start, end } = dayRangeUTC(date);
+
+    const updated = await Attendance.findOneAndUpdate(
+      { enrollment: enrollment._id, date: { $gte: start, $lt: end } },
+      {
+        $set: {
+          status,
+          enrollment: enrollment._id,
+          student: enrollment.studentId?._id, // keep also by student if your schema has it
+          course: enrollment.courseId?._id,   // optional denormalization
+          date: start,
+          updatedAt: new Date(),
+        },
+      },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
+
+    return res.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("markAttendanceByEnrollment error:", error);
+    return res.status(500).json({ message: error.message || "Server error" });
   }
 };
 
 module.exports = {
-  getAttendanceByDate,
-  markAttendance
+  getAttendanceByDateAndEnrollment,
+  markAttendanceByEnrollment,
 };
