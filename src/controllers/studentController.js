@@ -437,6 +437,7 @@ exports.getAdminStudents = async (req, res) => {
           email: 1,
           mobile: 1,
           gender: 1,
+          dob: 1,   
           isVerified: 1,
           profilePicture: 1,
           joinedAt: 1,
