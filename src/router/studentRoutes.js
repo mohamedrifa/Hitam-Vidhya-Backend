@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const studentController = require('../controllers/studentController');
 const { authenticateStudent } = require('../middlewares/studentsMiddleware');
+const { authenticate } = require('../middlewares/authMiddleware');
 const multer = require('multer');
 const storage = multer.memoryStorage();
 const upload = multer({ storage });
@@ -19,6 +20,8 @@ router.get('/enrolled-users', studentController.getEnrolledUsers);
 
 // Check if student email exists
 router.post('/check-email', studentController.checkEmail);
+
+router.get("/all-students", studentController.getAdminStudents);
 
 // Get enrolled courses by student (auth required)
 router.get('/my-courses', authenticateStudent, studentController.getEnrolledCoursesByStudent);

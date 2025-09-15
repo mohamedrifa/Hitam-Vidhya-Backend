@@ -3,10 +3,12 @@ const mongoose = require('mongoose');
 const crypto = require('crypto');
 const ImageKit = require('imagekit');
 
-const Student = require('../models/student');
+const Student = require('../models/Student');
 const Enquiry = require('../models/enquiry');
-const EnrolledCourse = require('../models/enrolledCourse');
+const EnrolledCourse = require('../models/EnrolledCourse');
 const Course = require('../models/course');
+const PaymentProgress = require("../models/PaymentProgress");
+const { log } = require('console');
 
 const imagekit = new ImageKit({
   publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
@@ -122,6 +124,398 @@ exports.getEnrolledUsers = async (req, res) => {
   } catch (err) {
     console.error('Error fetching enrolled users:', err);
     return res.status(500).json({ error: 'Failed to fetch enrolled users' });
+  }
+};
+
+exports.getAdminStudents = async (req, res) => {
+  try {
+    const {
+      q,
+      courseId,
+      courseName,
+      paymentStatus,
+      paymentType,
+      isVerified,
+      page = 1,
+      limit = 20,
+      sort = "recent",
+    } = req.query;
+    console.log(req.query);
+
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const pageSize = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+
+    // Base match (search + verification)
+    const match = {};
+    if (typeof isVerified !== "undefined") {
+      match.isVerified = String(isVerified).toLowerCase() === "true";
+    }
+
+    if (q) {
+      const regex = new RegExp(q.trim(), "i");
+      match.$or = [
+        { name: regex },
+        { email: regex },
+        { mobile: regex },
+        { "address.current": regex },
+        { "address.hometown": regex },
+      ];
+    }
+
+    // Aggregation
+    const pipeline = [
+      { $match: match },
+
+      // Only users with at least one enrolled course
+      {
+        $match: {
+          courseEnrolled: { $exists: true, $type: "array", $ne: [] },
+        },
+      },
+
+      // Expand enrolled course documents
+      {
+        $lookup: {
+          from: EnrolledCourse.collection.name,
+          localField: "courseEnrolled",
+          foreignField: "_id",
+          as: "enrolledDocs",
+        },
+      },
+
+      // Attach course objects
+      {
+        $lookup: {
+          from: Course.collection.name,
+          let: { courseIds: "$enrolledDocs.courseId" },
+          pipeline: [
+            { $match: { $expr: { $in: ["$_id", "$$courseIds"] } } },
+            { $project: { name: 1, fees: 1, type: 1, discount: 1, course_level: 1, category: 1, duration: 1, emi_option: 1 } },
+          ],
+          as: "courseDocs",
+        },
+      },
+
+      // Attach payment progress grouped by course
+      {
+        $lookup: {
+          from: PaymentProgress.collection.name,
+          localField: "_id",
+          foreignField: "studentId",
+          as: "paymentDocs",
+        },
+      },
+
+      // Build a normalized "enrollments" array combining enrolledDocs + courseDocs + paymentDocs
+      {
+        $addFields: {
+          enrollments: {
+            $map: {
+              input: "$enrolledDocs",
+              as: "en",
+              in: {
+                _id: "$$en._id",
+                courseId: "$$en.courseId",
+                paymentId: "$$en.paymentId",
+                // enrolledCourse-level status/type/amount
+                paymentStatus: "$$en.paymentStatus", // paid | pending | failed
+                paymentTypeLabel: "$$en.paymentType", // "fully paid" | "EMI"
+                amountPaid: { $ifNull: ["$$en.amountPaid", 0] },
+                enrolledAt: "$$en.enrolledAt",
+
+                // Attach course fields by matching courseId
+                course: {
+                  $let: {
+                    vars: {
+                      c: {
+                        $first: {
+                          $filter: {
+                            input: "$courseDocs",
+                            as: "c",
+                            cond: { $eq: ["$$c._id", "$$en.courseId"] },
+                          },
+                        },
+                      },
+                    },
+                    in: {
+                      _id: "$$c._id",
+                      name: "$$c.name",
+                      fees: "$$c.fees",
+                      type: "$$c.type",
+                      discount: "$$c.discount",
+                      course_level: "$$c.course_level",
+                      category: "$$c.category",
+                      duration: "$$c.duration",
+                      emi_option: "$$c.emi_option",
+                    },
+                  },
+                },
+
+                // Attach payment progress by (studentId, courseId)
+                paymentProgress: {
+                  $let: {
+                    vars: {
+                      p: {
+                        $first: {
+                          $filter: {
+                            input: "$paymentDocs",
+                            as: "p",
+                            cond: { $eq: ["$$p.courseId", "$$en.courseId"] },
+                          },
+                        },
+                      },
+                    },
+                    in: {
+                      _id: "$$p._id",
+                      paymentId: "$$p.paymentId",
+                      paymentType: "$$p.paymentType", // full | emi
+                      totalAmount: "$$p.totalAmount",
+                      totalPaid: { $ifNull: ["$$p.totalPaid", 0] },
+                      balanceAmount: "$$p.balanceAmount",
+                      totalAmountBase: "$$p.totalAmountBase",
+                      gstAmount: "$$p.gstAmount",
+                      // Next pending installment (if any)
+                      nextInstallment: {
+                        $let: {
+                          vars: {
+                            next: {
+                              $first: {
+                                $filter: {
+                                  input: { $ifNull: ["$$p.emiPayments", []] },
+                                  as: "e",
+                                  cond: { $eq: ["$$e.status", "pending"] },
+                                },
+                              },
+                            },
+                          },
+                          in: {
+                            installmentNo: "$$next.installmentNo",
+                            amount: "$$next.amount",
+                            dueDate: "$$next.dueDate",
+                          },
+                        },
+                      },
+                      lastPaymentOn: {
+                        $let: {
+                          vars: {
+                            last: {
+                              $max: {
+                                $map: {
+                                  input: { $ifNull: ["$$p.emiPayments", []] },
+                                  as: "e",
+                                  in: {
+                                    $cond: [
+                                      { $eq: ["$$e.status", "paid"] },
+                                      "$$e.paidOn",
+                                      null,
+                                    ],
+                                  },
+                                },
+                              },
+                            },
+                          },
+                          in: "$$last",
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+
+      // Optional: filter by courseId / courseName / paymentStatus / paymentType across enrollments
+      ...(courseId
+        ? [
+            {
+              $addFields: {
+                enrollments: {
+                  $filter: {
+                    input: "$enrollments",
+                    as: "en",
+                    cond: { $eq: ["$$en.courseId", new mongoose.Types.ObjectId(courseId)] },
+                  },
+                },
+              },
+            },
+            { $match: { "enrollments.0": { $exists: true } } },
+          ]
+        : []),
+
+      ...(courseName
+        ? [
+            {
+              $addFields: {
+                enrollments: {
+                  $filter: {
+                    input: "$enrollments",
+                    as: "en",
+                    cond: {
+                      $regexMatch: {
+                        input: { $ifNull: ["$$en.course.name", ""] },
+                        regex: new RegExp(courseName, "i"),
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            { $match: { "enrollments.0": { $exists: true } } },
+          ]
+        : []),
+
+      ...(paymentType
+        ? [
+            {
+              $addFields: {
+                enrollments: {
+                  $filter: {
+                    input: "$enrollments",
+                    as: "en",
+                    cond: {
+                      $eq: ["$$en.paymentProgress.paymentType", paymentType], // full | emi
+                    },
+                  },
+                },
+              },
+            },
+            { $match: { "enrollments.0": { $exists: true } } },
+          ]
+        : []),
+
+      ...(paymentStatus
+        ? [
+            {
+              $addFields: {
+                enrollments: {
+                  $filter: {
+                    input: "$enrollments",
+                    as: "en",
+                    cond: (function () {
+                      // Normalize status from payment progress:
+                      // paid: balanceAmount <= 0
+                      // pending: totalPaid == 0
+                      // partial: totalPaid > 0 && balanceAmount > 0
+                      // failed: enrolledCourse.paymentStatus == failed
+                      if (paymentStatus === "failed") {
+                        return { $eq: ["$$en.paymentStatus", "failed"] };
+                      }
+                      if (paymentStatus === "paid") {
+                        return { $lte: ["$$en.paymentProgress.balanceAmount", 0] };
+                      }
+                      if (paymentStatus === "partial") {
+                        return {
+                          $and: [
+                            { $gt: ["$$en.paymentProgress.totalPaid", 0] },
+                            { $gt: ["$$en.paymentProgress.balanceAmount", 0] },
+                          ],
+                        };
+                      }
+                      // pending (default)
+                      return {
+                        $or: [
+                          { $eq: ["$$en.paymentProgress.totalPaid", 0] },
+                          { $eq: ["$$en.paymentStatus", "pending"] },
+                        ],
+                      };
+                    })(),
+                  },
+                },
+              },
+            },
+            { $match: { "enrollments.0": { $exists: true } } },
+          ]
+        : []),
+
+      // Shape final student object
+      {
+        $project: {
+          _id: 1,
+          name: 1,
+          email: 1,
+          mobile: 1,
+          gender: 1,
+          isVerified: 1,
+          profilePicture: 1,
+          joinedAt: 1,
+          address: 1,
+          // admin-focused enrollment array
+          enrollments: 1,
+          // quick totals across all courses (for table columns)
+          totals: {
+            totalCourses: { $size: "$enrollments" },
+            totalPaid: {
+              $sum: {
+                $map: {
+                  input: "$enrollments",
+                  as: "en",
+                  in: { $ifNull: ["$$en.paymentProgress.totalPaid", 0] },
+                },
+              },
+            },
+            totalBalance: {
+              $sum: {
+                $map: {
+                  input: "$enrollments",
+                  as: "en",
+                  in: { $ifNull: ["$$en.paymentProgress.balanceAmount", 0] },
+                },
+              },
+            },
+          },
+        },
+      },
+
+      // Sorting
+      ...(function () {
+        // Map sort keys → fields
+        switch (sort) {
+          case "name":
+            return [{ $sort: { name: 1, _id: 1 } }];
+          case "amountPaid":
+            return [{ $sort: { "totals.totalPaid": 1, _id: 1 } }];
+          case "-amountPaid":
+            return [{ $sort: { "totals.totalPaid": -1, _id: 1 } }];
+          case "recent":
+          default:
+            return [{ $sort: { joinedAt: -1, _id: -1 } }];
+        }
+      })(),
+
+      // Pagination via facet for count + data
+      {
+        $facet: {
+          data: [{ $skip: (pageNum - 1) * pageSize }, { $limit: pageSize }],
+          meta: [{ $count: "total" }],
+        },
+      },
+      {
+        $addFields: {
+          total: { $ifNull: [{ $arrayElemAt: ["$meta.total", 0] }, 0] },
+        },
+      },
+      {
+        $project: { meta: 0 },
+      },
+    ];
+
+    const [result] = await Student.aggregate(pipeline);
+    const total = result?.total || 0;
+    const data = result?.data || [];
+
+    console.log(`Admin students fetched: ${data.length} records (total: ${total})`);
+    return res.json({
+      page: pageNum,
+      limit: pageSize,
+      total,
+      hasMore: pageNum * pageSize < total,
+      students: data,
+    });
+  } catch (err) {
+    console.error("Error fetching admin students:", err);
+    return res.status(500).json({ error: "Failed to fetch admin students", message: err.message });
   }
 };
 

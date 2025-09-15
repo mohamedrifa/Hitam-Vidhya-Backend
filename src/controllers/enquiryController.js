@@ -2,7 +2,7 @@ const Enquiry = require('../models/enquiry');
 const nodemailer = require('nodemailer');
 require("dotenv").config()
 const { startOfMonth, endOfMonth, startOfWeek, endOfWeek, subMonths } = require('date-fns');
-const EnrolledCourse = require('../models/enrolledCourse');
+const EnrolledCourse = require('../models/EnrolledCourse');
 
 // 🔐 Email Transporter
 const transporter = nodemailer.createTransport({
