@@ -347,23 +347,25 @@ exports.createOrder = async (req, res) => {
 
 // ==================== CONFIRM PAYMENT ====================
 exports.confirmPayment = async (req, res) => {
+  let enrolledCourse; // make visible to catch
   try {
     const { paymentProgressId, amountPaid, gatewayPaymentId } = req.body;
     console.log("confirmPayment body:", req.body);
 
-    if (!paymentProgressId || amountPaid == null)
+    if (!paymentProgressId || amountPaid == null) {
       return res.status(400).json({ error: "paymentProgressId and amountPaid are required" });
+    }
 
     const paymentProgress = await PaymentProgress.findById(paymentProgressId);
     if (!paymentProgress) return res.status(404).json({ error: "Payment record not found" });
     if (!paymentProgress.courseId)
       return res.status(400).json({ error: "PaymentProgress has no courseId" });
 
-    const student = await Student.findById(paymentProgress.studentId).select("name email");
+    const student = await Student.findById(paymentProgress.studentId).select("name email courseEnrolled");
     const course = await Course.findById(paymentProgress.courseId).select("name");
 
-    // EnrolledCourse
-    let enrolledCourse = await EnrolledCourse.findOne({
+    // Ensure an EnrolledCourse exists (kept pending initially)
+    enrolledCourse = await EnrolledCourse.findOne({
       studentId: paymentProgress.studentId,
       courseId: paymentProgress.courseId,
     });
@@ -373,57 +375,82 @@ exports.confirmPayment = async (req, res) => {
         studentId: paymentProgress.studentId,
         courseId: paymentProgress.courseId,
         paymentId: paymentProgress.paymentId,
-        paymentStatus: "pending",
+        paymentStatus: "pending", // default; will be updated below
         paymentType: paymentProgress.paymentType === "emi" ? "EMI" : "fully paid",
         amountPaid: 0,
       });
     }
 
-    // Exact math
+    // --- Exact math (no floats) ---
     const paidPaise = toPaise(amountPaid);
     const totalAmountPaise = toPaise(paymentProgress.totalAmount);
-    const totalPaidPaise = toPaise(paymentProgress.totalPaid || 0);
+    const prevTotalPaidPaise = toPaise(paymentProgress.totalPaid || 0);
 
     let usedInstallmentNo = null;
 
     if (paymentProgress.paymentType === "full") {
-      if (paidPaise !== totalAmountPaise)
+      // FULL payment must match total exactly; otherwise mark pending and error out
+      if (paidPaise !== totalAmountPaise) {
+        // ✅ ensure "pending" when amount incorrect
+        enrolledCourse.paymentStatus = "pending";
+        await enrolledCourse.save();
         return res.status(400).json({ error: `Expected payment amount: ${paymentProgress.totalAmount}` });
-      paymentProgress.totalPaid = toRupees(totalPaidPaise + paidPaise);
+      }
+
+      // accept full amount
+      paymentProgress.totalPaid = toRupees(prevTotalPaidPaise + paidPaise);
+
     } else {
+      // EMI flow
       const nextInstallment = paymentProgress.emiPayments.find((e) => e.status === "pending");
-      if (!nextInstallment)
+      if (!nextInstallment) {
+        // all paid already; keep status consistent (paid) and exit
+        enrolledCourse.paymentStatus = "paid";
+        await enrolledCourse.save();
         return res.status(400).json({ error: "All installments already paid" });
+      }
 
       const expectedPaise = toPaise(nextInstallment.amount);
-      if (paidPaise !== expectedPaise)
+      if (paidPaise !== expectedPaise) {
+        // ✅ ensure "pending" on mismatch
+        enrolledCourse.paymentStatus = "pending";
+        await enrolledCourse.save();
         return res.status(400).json({ error: `Expected installment amount: ${nextInstallment.amount}` });
+      }
 
       nextInstallment.status = "paid";
       nextInstallment.paidOn = new Date();
       usedInstallmentNo = nextInstallment.installmentNo;
 
-      paymentProgress.totalPaid = toRupees(totalPaidPaise + paidPaise);
+      paymentProgress.totalPaid = toRupees(prevTotalPaidPaise + paidPaise);
     }
 
-    // Balance & enrollment
+    // --- Recompute balance AFTER updating totalPaid ---
     const newBalancePaise = totalAmountPaise - toPaise(paymentProgress.totalPaid);
     paymentProgress.balanceAmount = toRupees(Math.max(0, newBalancePaise));
 
+    // Keep EnrolledCourse in sync
     enrolledCourse.amountPaid = paymentProgress.totalPaid;
-    const status = paymentProgress.balanceAmount <= 0 ? 'paid'
-                    : totalPaidPaise > 0 ? 'partial'
-                    : 'pending';
-    enrolledCourse.paymentStatus = status;
+    enrolledCourse.paymentType = paymentProgress.paymentType === "emi" ? "EMI" : "fully paid";
 
+    // ✅ FINAL STATUS RULES
+    if (paymentProgress.paymentType === "full") {
+      // full-payment path only reaches here when exact amount was paid
+      enrolledCourse.paymentStatus = "paid";
+    } else {
+      // emi
+      enrolledCourse.paymentStatus = newBalancePaise <= 0 ? "paid" : "partial";
+    }
+
+    // Link enrollment id if not set
     if (!paymentProgress.enrolledCourseId) {
       paymentProgress.enrolledCourseId = enrolledCourse._id;
     }
 
-    const sDoc = await Student.findById(paymentProgress.studentId);
-    if (!sDoc.courseEnrolled.includes(enrolledCourse._id)) {
-      sDoc.courseEnrolled.push(enrolledCourse._id);
-      await sDoc.save();
+    // Maintain Student.courseEnrolled
+    if (student && student.courseEnrolled && !student.courseEnrolled.includes(enrolledCourse._id)) {
+      student.courseEnrolled.push(enrolledCourse._id);
+      await student.save();
     }
 
     await enrolledCourse.save();
@@ -438,14 +465,13 @@ exports.confirmPayment = async (req, res) => {
       totalPaid: paymentProgress.totalPaid,
       balanceAmount: paymentProgress.balanceAmount,
       installmentNo: usedInstallmentNo,
-      orderId: paymentProgress.paymentId, // Razorpay Order ID
+      orderId: paymentProgress.paymentId,
       gatewayPaymentId,
     });
 
-    // Email: Receipt + PDF attachment
+    // Send receipt (with PDF)
     try {
       const pdfBuffer = await htmlToPdfBuffer(receiptHtml);
-
       const filenameBits = [
         "Receipt",
         course?.name ? course.name.replace(/\s+/g, "-") : "Course",
@@ -457,19 +483,13 @@ exports.confirmPayment = async (req, res) => {
         student.email,
         `Payment receipt - ${course?.name || "Course"}`,
         receiptHtml,
-        [
-          {
-            filename: filenameBits,
-            content: pdfBuffer,
-            contentType: "application/pdf",
-          },
-        ]
+        [{ filename: filenameBits, content: pdfBuffer, contentType: "application/pdf" }]
       );
     } catch (e) {
       console.error("Email (receipt with PDF) failed:", e.message);
     }
 
-    // Next installment heads-up (immediate) or EMI closed
+    // Next installment or EMI closed notifications
     if (paymentProgress.paymentType === "emi") {
       const upcoming = paymentProgress.emiPayments.find((e) => e.status === "pending");
       if (upcoming) {
@@ -480,13 +500,10 @@ exports.confirmPayment = async (req, res) => {
             next: upcoming,
             orderId: paymentProgress.paymentId,
           });
-          // Optional: attach PDF for the upcoming installment too
-          // const nextPdf = await htmlToPdfBuffer(htmlNext);
           await sendEmail(
             student.email,
             `Upcoming EMI #${upcoming.installmentNo} - ${course?.name || "Course"}`,
             htmlNext
-            // , [{ filename: `Upcoming_EMI_${upcoming.installmentNo}_${paymentProgress.paymentId}.pdf`, content: nextPdf }]
           );
         } catch (e) {
           console.error("Email (next installment immediate) failed:", e.message);
@@ -498,13 +515,10 @@ exports.confirmPayment = async (req, res) => {
             courseName: course?.name,
             orderId: paymentProgress.paymentId,
           });
-          // Optional: attach PDF for EMI closed
-          // const closedPdf = await htmlToPdfBuffer(htmlClosed);
           await sendEmail(
             student.email,
             `EMI closed - ${course?.name || "Course"}`,
             htmlClosed
-            // , [{ filename: `EMI_Closed_${paymentProgress.paymentId}.pdf`, content: closedPdf }]
           );
         } catch (e) {
           console.error("Email (emi closed) failed:", e.message);
@@ -515,7 +529,6 @@ exports.confirmPayment = async (req, res) => {
     // T-3 reminder check (after payment)
     await maybeSendThreeDaysBeforeReminder(paymentProgress);
 
-    // Respond with a printable receipt HTML too
     return res.status(200).json({
       message: "Payment confirmed and student enrolled",
       enrolledCourse,
@@ -524,9 +537,21 @@ exports.confirmPayment = async (req, res) => {
     });
   } catch (err) {
     console.error("confirmPayment error:", err);
+
+    // ✅ Ensure "pending" on any runtime error
+    try {
+      if (enrolledCourse) {
+        enrolledCourse.paymentStatus = "pending";
+        await enrolledCourse.save();
+      }
+    } catch (e) {
+      console.error("Failed to set pending after error:", e.message);
+    }
+
     return res.status(500).json({ error: "Failed to confirm payment", message: err.message });
   }
 };
+
 
 // ==================== GET PAYMENT STATUS ====================
 exports.getPaymentStatus = async (req, res) => {

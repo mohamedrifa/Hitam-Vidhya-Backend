@@ -9,7 +9,6 @@ const EnrolledCourseSchema = new Schema({
   paymentStatus: { type: String, enum: ["paid", "pending", "failed"], default: "paid" },
   paymentType: { type: String, enum: ["fully paid", "EMI"], default: "fully paid" },
   amountPaid: { type: Number, default: 0 }, // ✅ store numeric amount
-
   enrolledAt: { type: Date, default: Date.now },
   
 });

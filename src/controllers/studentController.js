@@ -8,6 +8,8 @@ const Enquiry = require('../models/enquiry');
 const EnrolledCourse = require('../models/EnrolledCourse');
 const Course = require('../models/course');
 const PaymentProgress = require("../models/PaymentProgress");
+const StudentProgress = require("../models/StudentProgress");
+const Attendance = require("../models/Attendance");
 const { log } = require('console');
 
 const imagekit = new ImageKit({
@@ -535,40 +537,159 @@ exports.checkEmail = async (req, res) => {
 };
 
 // -------------------- FETCH COURSES --------------------
-exports.getEnrolledCoursesByStudent = async (req, res) => {
+exports.getEnrolledCoursesWithDetails = async (req, res) => {
   try {
-    const rawId = req.student._id || req.student.id;
+    // 1) Resolve the student id
+    const rawId = req.student?._id || req.student?.id;
+    if (!rawId) {
+      return res.status(400).json({ success: false, message: "Student not found in request" });
+    }
     const studentId = new mongoose.Types.ObjectId(rawId);
 
-    const enrollments = await EnrolledCourse.find({ studentId }).select(
-      '_id studentId courseId paymentId paymentStatus paymentType amountPaid'
-    );
+    // 2) Enrollments with course populated
+    const enrollments = await EnrolledCourse.find({ studentId })
+      .select("_id studentId courseId paymentId paymentStatus paymentType amountPaid enrolledAt")
+      .populate({
+        path: "courseId",
+        select:
+          "_id name fees type discount course_level category duration days_left ratings description template_image emi_option createdAt",
+        model: Course,
+      })
+      .lean();
 
-    if (enrollments.length === 0) {
+    if (!enrollments.length) {
       return res.status(200).json({ success: true, count: 0, data: [] });
     }
 
-    const courseIds = enrollments.map((e) => e.courseId);
-    const courses = await Course.find({ _id: { $in: courseIds } });
+    // 3) Helper id sets
+    const enrollmentIds = enrollments.map((e) => e._id);
+    const courseIds = enrollments.map((e) => e.courseId?._id || e.courseId);
 
-    const result = enrollments.map((enroll) => {
-      const courseDetail = courses.find((c) => c._id.toString() === enroll.courseId.toString());
+    // 4) Student progress
+    const studentProgressList = await StudentProgress.find({
+      enrolledId: { $in: enrollmentIds },
+    })
+      .select("_id enrolledId progress updatedAt")
+      .lean();
+
+    // 5) Payment progress
+    const paymentProgressList = await PaymentProgress.find({
+      studentId,
+      courseId: { $in: courseIds },
+    })
+      .select(
+        "_id studentId courseId enrolledCourseId paymentId totalAmount totalAmountBase gstAmount totalPaid balanceAmount paymentType emiPayments createdAt updatedAt"
+      )
+      .lean();
+
+    // 6) Attendance (all records for these enrollments, newest first)
+    const attendanceDocs = await Attendance.find({
+      enrollment: { $in: enrollmentIds },
+    })
+      .select("_id enrollment date status createdAt updatedAt")
+      .sort({ date: -1 })
+      .lean();
+
+    // Index maps
+    const progressByEnrollmentId = new Map(
+      studentProgressList.map((sp) => [sp.enrolledId.toString(), sp])
+    );
+
+    const paymentByCourseId = new Map(
+      paymentProgressList.map((pp) => [pp.courseId.toString(), pp])
+    );
+
+    const attendanceByEnrollmentId = new Map(); // enrollmentId -> [attendance...]
+    for (const doc of attendanceDocs) {
+      const key = doc.enrollment.toString();
+      if (!attendanceByEnrollmentId.has(key)) attendanceByEnrollmentId.set(key, []);
+      attendanceByEnrollmentId.get(key).push(doc);
+    }
+
+    // 7) Shape final payload per enrollment
+    const data = enrollments.map((enroll) => {
+      const enrollmentIdStr = enroll._id.toString();
+      const courseObj =
+        enroll.courseId && typeof enroll.courseId === "object" ? enroll.courseId : null;
+      const courseIdStr = (courseObj?._id || enroll.courseId)?.toString();
+
+      const progress = progressByEnrollmentId.get(enrollmentIdStr) || null;
+      const payment = courseIdStr ? paymentByCourseId.get(courseIdStr) || null : null;
+
+      // Attendance summary + recent 10
+      const att = attendanceByEnrollmentId.get(enrollmentIdStr) || [];
+      const presentCount = att.reduce((acc, a) => acc + (a.status === "present" ? 1 : 0), 0);
+      const totalDays = att.length;
+      const absentCount = Math.max(0, totalDays - presentCount);
+      const percentage = totalDays ? Math.round((presentCount / totalDays) * 100) : 0;
+      const lastMarkedDate = att[0]?.date || null;
+      const recent = att.slice(0, 10).map((a) => ({
+        _id: a._id,
+        date: a.date,
+        status: a.status,
+      }));
+
       return {
+        // Enrollment basics
         _id: enroll._id,
         studentId: enroll.studentId,
+        courseId: courseIdStr ? new mongoose.Types.ObjectId(courseIdStr) : null,
         paymentId: enroll.paymentId,
         paymentStatus: enroll.paymentStatus,
-        paymentType: enroll.paymentType,
+        paymentType: enroll.paymentType, // "fully paid" | "EMI"
         amountPaid: enroll.amountPaid,
-        course: courseDetail || null,
+        enrolledAt: enroll.enrolledAt,
+
+        // Course
+        course: courseObj || null,
+
+        // Student progress
+        studentProgress: progress
+          ? {
+              _id: progress._id,
+              enrolledId: progress.enrolledId,
+              progress: progress.progress,
+              updatedAt: progress.updatedAt,
+            }
+          : null,
+
+        // Payment progress
+        paymentProgress: payment
+          ? {
+              _id: payment._id,
+              paymentId: payment.paymentId,
+              totalAmount: payment.totalAmount,
+              totalAmountBase: payment.totalAmountBase,
+              gstAmount: payment.gstAmount,
+              totalPaid: payment.totalPaid,
+              balanceAmount: payment.balanceAmount,
+              paymentType: payment.paymentType, // "full" | "emi"
+              enrolledCourseId: payment.enrolledCourseId || null,
+              emiPayments: payment.emiPayments || [],
+              createdAt: payment.createdAt,
+              updatedAt: payment.updatedAt,
+            }
+          : null,
+
+        // ✅ Attendance
+        attendance: {
+          summary: {
+            totalDays,
+            presentCount,
+            absentCount,
+            percentage,
+            lastMarkedDate,
+          },
+          recent, // last 10 records, newest first
+        },
       };
     });
 
-    return res.status(200).json({ success: true, count: result.length, data: result });
+    return res.status(200).json({ success: true, count: data.length, data });
   } catch (error) {
-    console.error('Error fetching enrolled courses with course data:', error);
+    console.error("Error fetching enrolled courses with full details:", error);
     if (!res.headersSent) {
-      return res.status(500).json({ success: false, message: 'Server Error' });
+      return res.status(500).json({ success: false, message: "Server Error" });
     }
   }
 };

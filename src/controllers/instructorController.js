@@ -13,7 +13,7 @@ const OTP = require('../models/otp');
 const Student = require('../models/Student');
 const EnrolledCourse = require('../models/EnrolledCourse');
 const Course = require('../models/course');
-const StudentProgress = require('../models/studentProgress');
+const StudentProgress = require('../models/StudentProgress');
 
 const imagekit = new ImageKit({
   publicKey: process.env.IMAGEKIT_PUBLIC_KEY,

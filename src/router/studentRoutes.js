@@ -24,7 +24,7 @@ router.post('/check-email', studentController.checkEmail);
 router.get("/all-students",authenticate, studentController.getAdminStudents);
 
 // Get enrolled courses by student (auth required)
-router.get('/my-courses', authenticateStudent, studentController.getEnrolledCoursesByStudent);
+router.get('/my-courses', authenticateStudent, studentController.getEnrolledCoursesWithDetails);
 
 
 router.put(
