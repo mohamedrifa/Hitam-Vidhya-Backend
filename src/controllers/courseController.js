@@ -1,9 +1,6 @@
 
 const Course = require('../models/course');
 
-// @desc    Create a new course
-// @route   POST /api/courses
-// @access  Private/Admin
 const createCourse = async (req, res) => {
   const {
     name,
@@ -16,14 +13,13 @@ const createCourse = async (req, res) => {
     days_left,
     ratings,
     description,
-    template_image
+    template_image,
+    emi_option, // 👈 add this
   } = req.body;
 
   const courseExists = await Course.findOne({ name });
-
   if (courseExists) {
-    res.status(400);
-    throw new Error('Course already exists');
+    return res.status(400).json({ success: false, message: 'Course already exists' });
   }
 
   const course = await Course.create({
@@ -37,10 +33,11 @@ const createCourse = async (req, res) => {
     days_left,
     ratings,
     description,
-    template_image
+    template_image,
+    emi_option, // 👈 include it
   });
 
-  res.status(201).json(course);
+  res.status(201).json({ success: true, data: course });
 };
 
 // @desc    Get all courses
@@ -128,31 +125,25 @@ const getCourseById = async (req, res) => {
   }
 };
 
-// @desc    Update a course
-// @route   PUT /api/courses/:id
-// @access  Private/Admin
 const updateCourse = async (req, res) => {
   const course = await Course.findById(req.params.id);
+  if (!course) return res.status(404).json({ success: false, message: 'Course not found' });
 
-  if (course) {
-    course.category=req.body.category || course.category;
-    course.name = req.body.name || course.name;
-    course.fees = req.body.fees || course.fees;
-    course.type = req.body.type || course.type;
-    course.discount = req.body.discount || course.discount;
-    course.course_level = req.body.course_level || course.course_level;
-    course.duration = req.body.duration || course.duration;
-    course.days_left = req.body.days_left || course.days_left;
-    course.ratings = req.body.ratings || course.ratings;
-    course.description = req.body.description || course.description;
-    course.template_image = req.body.template_image || course.template_image;
+  course.category       = req.body.category       ?? course.category;
+  course.name           = req.body.name           ?? course.name;
+  course.fees           = req.body.fees           ?? course.fees;
+  course.type           = req.body.type           ?? course.type;
+  course.discount       = req.body.discount       ?? course.discount;
+  course.course_level   = req.body.course_level   ?? course.course_level;
+  course.duration       = req.body.duration       ?? course.duration;
+  course.days_left      = req.body.days_left      ?? course.days_left;
+  course.ratings        = req.body.ratings        ?? course.ratings;
+  course.description    = req.body.description    ?? course.description;
+  course.template_image = req.body.template_image ?? course.template_image;
+  course.emi_option     = req.body.emi_option     ?? course.emi_option; // 👈 allow updates
 
-    const updatedCourse = await course.save();
-    res.json(updatedCourse);
-  } else {
-    res.status(404);
-    throw new Error('Course not found');
-  }
+  const updatedCourse = await course.save();
+  res.json({ success: true, data: updatedCourse });
 };
 
 // @desc    Delete a course

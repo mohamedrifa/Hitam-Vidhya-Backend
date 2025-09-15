@@ -25,7 +25,7 @@ app.use('/api/courses', courseRoute);
 app.use('/api/enquiries', enquiryRoute);
 app.use('/api/imagekit', imagekitRoutes);
 app.use('/api/enrol', studentRoute);
-app.use('/api/create-order',paymentRoute );
+app.use('/api/payments',paymentRoute );
 app.use('/api/instructors', instructorRoutes);
 app.use("/api/attendance", attendanceRoutes);
 
