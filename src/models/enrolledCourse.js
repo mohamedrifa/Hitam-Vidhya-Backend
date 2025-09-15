@@ -6,7 +6,7 @@ const EnrolledCourseSchema = new Schema({
   studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true },
   courseId: { type: Schema.Types.ObjectId, ref: "Course", required: true },
   paymentId: { type: String, required: true, unique: true }, // Razorpay payment ID
-  paymentStatus: { type: String, enum: ["paid", "pending", "failed"], default: "paid" },
+  paymentStatus: { type: String, enum: ["paid", "partial", "pending"], default: "paid" },
   paymentType: { type: String, enum: ["fully paid", "EMI"], default: "fully paid" },
   amountPaid: { type: Number, default: 0 }, // ✅ store numeric amount
   enrolledAt: { type: Date, default: Date.now },
