@@ -6,6 +6,9 @@ const Student = require("../models/Student");
 const Course = require("../models/course");
 const EnrolledCourse = require("../models/EnrolledCourse");
 const PaymentProgress = require("../models/PaymentProgress");
+const crypto = require('crypto');
+const KEY_ID = process.env.RAZORPAY_KEY_ID;
+const KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
 
 // ========= Embedded Mailer (your SMTP) =========
 const nodemailer = require("nodemailer");
@@ -578,26 +581,502 @@ exports.getPaymentStatus = async (req, res) => {
   }
 };
 
-/*
-==========================================
-Serverless note:
-- If deploying to AWS Lambda/Netlify/Vercel, replace puppeteer with:
-  npm i puppeteer-core chrome-aws-lambda
-  and swap the helper:
+// controllers/paymentController.js (append this)
 
-  const chromium = require("chrome-aws-lambda");
-  const puppeteer = require("puppeteer-core");
-  async function htmlToPdfBuffer(html, opts = {}) {
-    const browser = await puppeteer.launch({
-      args: chromium.args,
-      executablePath: await chromium.executablePath,
-      headless: chromium.headless,
+exports.startNextEmiOrder = async (req, res) => {
+  try {
+    // You should protect this route with authenticateStudent middleware, so you have req.student
+    const studentId = req.student?._id || req.student?.id;
+    if (!studentId) return res.status(401).json({ error: "Authentication required" });
+
+    const { enrolledCourseId } = req.body;
+    if (!enrolledCourseId || !mongoose.isValidObjectId(enrolledCourseId)) {
+      return res.status(400).json({ error: "Valid enrolledCourseId is required" });
+    }
+
+    const enrollment = await EnrolledCourse.findById(enrolledCourseId);
+    if (!enrollment) return res.status(404).json({ error: "Enrollment not found" });
+    if (String(enrollment.studentId) !== String(studentId)) {
+      return res.status(403).json({ error: "Not your enrollment" });
+    }
+
+    // Find the existing PaymentProgress for this student+course
+    const paymentProgress = await PaymentProgress.findOne({
+      studentId,
+      courseId: enrollment.courseId,
     });
-    try { ...same as above... } finally { await browser.close(); }
+    if (!paymentProgress) return res.status(404).json({ error: "Payment record not found" });
+
+    if (paymentProgress.paymentType !== "emi") {
+      return res.status(400).json({ error: "This course is not on EMI" });
+    }
+
+    const next = (paymentProgress.emiPayments || []).find((e) => e.status === "pending");
+    if (!next) {
+      return res.status(400).json({ error: "All installments already paid" });
+    }
+
+    const student = await Student.findById(studentId).select("name email mobile");
+    if (!student) return res.status(404).json({ error: "Student not found" });
+
+    // Create a Razorpay order for the NEXT installment amount (gross, GST-inclusive)
+    const amountPaise = Math.round(Number(next.amount) * 100);
+    const order = await razorpay.orders.create({
+      amount: amountPaise,
+      currency: "INR",
+      receipt: `emi_${enrolledCourseId}_${next.installmentNo}_${Date.now()}`,
+      notes: {
+        studentId: String(studentId),
+        courseId: String(enrollment.courseId),
+        enrolledCourseId: String(enrolledCourseId),
+        installmentNo: String(next.installmentNo),
+        purpose: "emi-next-installment",
+      },
+    });
+
+    // Reuse existing paymentProgressId; confirmPayment will use it
+    return res.status(201).json({
+      message: "Next EMI order created",
+      razorpayOrder: order,
+      paymentProgressId: paymentProgress._id,
+      installment: {
+        installmentNo: next.installmentNo,
+        amount: next.amount,
+        dueDate: next.dueDate,
+      },
+      student: {
+        name: student.name,
+        email: student.email,
+        contact: student.mobile || "",
+      },
+    });
+  } catch (err) {
+    console.error("startNextEmiOrder error:", err);
+    return res.status(500).json({ error: "Failed to create EMI order", message: err.message });
+  }
+};
+
+async function loadEnrollmentContext({ studentId, enrolledCourseId, courseId, paymentProgressId }) {
+  // prefer paymentProgressId if provided
+  let pp = null;
+  if (paymentProgressId) {
+    pp = await PaymentProgress.findById(paymentProgressId);
+  } else if (studentId && courseId) {
+    pp = await PaymentProgress.findOne({ studentId, courseId });
   }
 
-Docker note:
-- Use a base image that includes Chromium (e.g., ghcr.io/puppeteer/puppeteer:stable),
-  or install it and set PUPPETEER_EXECUTABLE_PATH if needed.
-==========================================
-*/
+  if (!pp) throw Object.assign(new Error('Payment record not found'), { status: 404 });
+
+  let ec = null;
+  if (enrolledCourseId) {
+    ec = await EnrolledCourse.findById(enrolledCourseId);
+  } else {
+    ec = await EnrolledCourse.findOne({ studentId, courseId: pp.courseId });
+  }
+  // ec can be null initially; we’ll create/update on verify
+
+  const course = await Course.findById(pp.courseId).lean();
+  if (!course) throw Object.assign(new Error('Course not found'), { status: 404 });
+
+  const student = await Student.findById(pp.studentId).select('name email mobile').lean();
+  if (!student) throw Object.assign(new Error('Student not found'), { status: 404 });
+
+  return { pp, ec, course, student };
+}
+
+function buildInitResponse({ order, student, notes, verifyUrl }) {
+  return {
+    key: KEY_ID,
+    orderId: order.id,
+    amount: order.amount,     // paise
+    currency: order.currency, // "INR"
+    notes: notes || {},
+    student: {
+      name: student?.name || '',
+      email: student?.email || '',
+      contact: student?.mobile || '',
+    },
+    verifyUrl,
+  };
+}
+
+// ==================== EMI START ====================
+exports.startNextEmiOrder = async (req, res) => {
+  try {
+    const { enrolledCourseId, courseId, paymentProgressId, forceFull } = req.body;
+    const studentId = req.student._id;
+
+    const { pp, ec, course, student } = await loadEnrollmentContext({
+      studentId, enrolledCourseId, courseId, paymentProgressId
+    });
+
+    if (Number(pp.balanceAmount) <= 0) {
+      return res.status(400).json({ message: 'Nothing due. Already settled.' });
+    }
+
+    // if client sent forceFull via /emi/start, charge full balance instead of EMI
+    if (forceFull === true || (pp.paymentType || '').toLowerCase() === 'full') {
+      const amountPaise = toPaise(pp.balanceAmount);
+      const order = await razorpay.orders.create({
+        amount: amountPaise,
+        currency: 'INR',
+        notes: {
+          mode: 'full',
+          studentId: String(pp.studentId),
+          courseId: String(pp.courseId),
+          paymentProgressId: String(pp._id),
+          enrolledCourseId: ec ? String(ec._id) : '',
+        },
+      });
+      return res.status(201).json(
+        buildInitResponse({ order, student, notes: order.notes, verifyUrl: '/payments/full/verify' })
+      );
+    }
+
+    if ((pp.paymentType || '').toLowerCase() !== 'emi') {
+      return res.status(400).json({ message: 'Not an EMI plan. Use full/start.' });
+    }
+
+    const next = (pp.emiPayments || []).find((e) => e.status === 'pending');
+    if (!next) {
+      return res.status(400).json({ message: 'All EMIs paid. Nothing due.' });
+    }
+
+    const amountPaise = toPaise(next.amount);
+    const order = await razorpay.orders.create({
+      amount: amountPaise,
+      currency: 'INR',
+      notes: {
+        mode: 'emi',
+        installmentNo: String(next.installmentNo),
+        studentId: String(pp.studentId),
+        courseId: String(pp.courseId),
+        paymentProgressId: String(pp._id),
+        enrolledCourseId: ec ? String(ec._id) : '',
+      },
+    });
+
+    return res.status(201).json(
+      buildInitResponse({ order, student, notes: order.notes, verifyUrl: '/payments/emi/verify' })
+    );
+  } catch (err) {
+    console.error('emi/start error:', err);
+    const status = err.status || 500;
+    return res.status(status).json({ message: err.message || 'Failed to start EMI order' });
+  }
+};
+
+// ==================== EMI VERIFY ====================
+exports.verifyEmiPayment = async (req, res) => {
+  try {
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      enrolledCourseId,
+      paymentProgressId,
+      courseId,
+    } = req.body;
+
+    // Signature check
+    const hmac = crypto
+      .createHmac('sha256', KEY_SECRET)
+      .update(razorpay_order_id + '|' + razorpay_payment_id)
+      .digest('hex');
+
+    if (hmac !== razorpay_signature) {
+      return res.status(400).json({ message: 'Invalid signature' });
+    }
+
+    // Load context
+    const studentId = req.student._id;
+    // Try the strict path first
+   let ctx;
+   try {
+     ctx = await loadEnrollmentContext({ studentId, enrolledCourseId, courseId, paymentProgressId });
+   } catch (e) {
+     // Fallbacks: if paymentProgressId missing, try to resolve via enrolledCourseId or courseId
+     if (!paymentProgressId) {
+       if (enrolledCourseId && !courseId) {
+         const ecDoc = await EnrolledCourse.findById(enrolledCourseId).select('courseId studentId');
+         if (ecDoc) {
+           ctx = await loadEnrollmentContext({
+             studentId: ecDoc.studentId,
+             courseId: ecDoc.courseId,
+             enrolledCourseId: enrolledCourseId,
+           });
+         }
+       } else if (courseId) {
+         ctx = await loadEnrollmentContext({ studentId, courseId });
+       }
+     }
+     if (!ctx) throw e; // still not found → bubble original 404
+   }
+   const { pp, ec } = ctx;
+
+    // Figure the amount we just charged: next EMI
+    const next = (pp.emiPayments || []).find((e) => e.status === 'pending');
+    if (!next) return res.status(400).json({ message: 'No pending EMI found' });
+
+    // Update EMI record
+    next.status = 'paid';
+    next.paidOn = new Date();
+
+    // Update totals
+    const paidSoFar = Number(pp.totalPaid || 0) + Number(next.amount || 0);
+    pp.totalPaid = paidSoFar;
+    const balance = Math.max(0, Number(pp.totalAmount) - paidSoFar);
+    pp.balanceAmount = balance;
+
+    // Ensure enrolledCourse exists and sync
+    let enrolled = ec;
+    if (!enrolled) {
+      enrolled = new (require('../models/EnrolledCourse'))({
+        studentId: pp.studentId,
+        courseId: pp.courseId,
+        paymentId: pp.paymentId, // Razorpay order id for the plan
+        paymentStatus: 'pending',
+        paymentType: 'EMI',
+        amountPaid: 0,
+      });
+    }
+    enrolled.amountPaid = pp.totalPaid;
+    enrolled.paymentType = 'EMI';
+    enrolled.paymentStatus = balance <= 0 ? 'paid' : 'partial';
+
+    await enrolled.save();
+    if (!pp.enrolledCourseId) pp.enrolledCourseId = enrolled._id;
+    await pp.save();
+
+    return res.json({
+      message: 'EMI payment verified',
+      razorpay_order_id,
+      razorpay_payment_id,
+      enrolledCourse: enrolled,
+      paymentProgress: pp,
+    });
+  } catch (err) {
+    console.error('emi/verify error:', err);
+    return res.status(500).json({ message: 'Failed to verify EMI payment' });
+  }
+};
+
+function buildShortReceipt(prefix, studentId, courseId) {
+  // take last 6 of each id and base36 timestamp for compactness
+  const s = String(studentId).slice(-6);
+  const c = String(courseId).slice(-6);
+  const t = Date.now().toString(36); // compact time
+  // e.g. "full_s12345_c67890_k9x4yz"
+  let receipt = `${prefix}_${s}_${c}_${t}`;
+  if (receipt.length > 40) {
+    // Final guard: trim from the left if somehow still too long
+    receipt = receipt.slice(-40);
+  }
+  return receipt;
+}
+
+exports.startFullSettlementOrder = async (req, res) => {
+  try {
+    const studentId = req.student._id;
+    const { courseId, enrolledCourseId } = req.body;
+
+    if (!mongoose.isValidObjectId(courseId)) {
+      return res.status(400).json({ message: "Invalid courseId" });
+    }
+
+    const [student, course] = await Promise.all([
+      Student.findById(studentId).select("name email mobile"),
+      Course.findById(courseId).select("name fees"),
+    ]);
+    if (!student) return res.status(404).json({ message: "Student not found" });
+    if (!course) return res.status(404).json({ message: "Course not found" });
+
+    // Find or create PaymentProgress for FULL
+    let pp = await PaymentProgress.findOne({ studentId, courseId });
+    if (!pp) {
+      pp = new PaymentProgress({
+        studentId,
+        courseId,
+        paymentType: "full",
+        totalAmount: Number(course.fees), // adjust if you include GST elsewhere
+        totalAmountBase: Number(course.fees),
+        gstAmount: 0,
+        totalPaid: 0,
+        balanceAmount: Number(course.fees),
+      });
+    } else {
+      // normalize to FULL path
+      pp.paymentType = "full";
+      if (pp.totalAmount == null) pp.totalAmount = Number(course.fees);
+      if (pp.totalPaid == null) pp.totalPaid = 0;
+      if (pp.balanceAmount == null) pp.balanceAmount = Number(course.fees);
+    }
+
+    // Amount (paise) for full
+    const amountPaise = Math.round(Number(pp.totalAmount) * 100);
+    if (!Number.isFinite(amountPaise) || amountPaise < 100) {
+      return res.status(400).json({ message: "Invalid amount (must be >= ₹1.00)" });
+    }
+
+    // Build a compact receipt <= 40 chars
+    const receipt = buildShortReceipt('full', studentId, courseId);
+
+    // Create Razorpay order
+    let order;
+    try {
+      order = await razorpay.orders.create({
+        amount: amountPaise,
+        currency: "INR",
+        receipt, // <= 40 chars
+        notes: {
+          s: String(studentId).slice(-8), // keep notes tiny
+          c: String(courseId).slice(-8),
+          ec: enrolledCourseId ? String(enrolledCourseId).slice(-8) : "",
+          pt: "full",
+        },
+      });
+    } catch (e) {
+      // Bubble up a clearer error
+      return res.status(400).json({
+        message: "Razorpay order creation failed",
+        detail: e?.error || e?.message || e,
+      });
+    }
+
+    // Store the Razorpay order id on PP so /verify can find it by order id too
+    pp.paymentId = order.id; // razorpay order id (order_xxx)
+    if (enrolledCourseId) pp.enrolledCourseId = enrolledCourseId;
+    await pp.save();
+
+    return res.status(201).json({
+      message: "Full payment order created",
+      key: process.env.RAZORPAY_KEY_ID,
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      // send compact but sufficient notes back (include PP id for reliable verify)
+      notes: {
+        paymentProgressId: pp._id.toString(),
+        courseId: courseId.toString(),
+        enrolledCourseId: enrolledCourseId || "",
+      },
+      student: {
+        name: student.name,
+        email: student.email,
+        contact: student.mobile || "",
+      },
+      verifyUrl: "/payments/full/verify",
+    });
+  } catch (err) {
+    console.error("full/start error:", err);
+    return res
+      .status(500)
+      .json({ message: "Failed to create full payment order", error: err.message });
+  }
+};
+
+// ==================== FULL VERIFY ====================
+exports.verifyFullPayment = async (req, res) => {
+  try {
+    const studentId = req.student._id;
+
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      paymentProgressId,
+      courseId,
+      enrolledCourseId,
+    } = req.body;
+
+    // Basic signature check
+    const expected = crypto
+      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest("hex");
+
+    if (expected !== razorpay_signature) {
+      return res.status(400).json({ message: "Invalid signature" });
+    }
+
+    // Robust lookup (in order of reliability)
+    let pp = null;
+
+    if (paymentProgressId && mongoose.isValidObjectId(paymentProgressId)) {
+      pp = await PaymentProgress.findById(paymentProgressId);
+    }
+    if (!pp && razorpay_order_id) {
+      pp = await PaymentProgress.findOne({ paymentId: razorpay_order_id });
+    }
+    if (!pp && enrolledCourseId && mongoose.isValidObjectId(enrolledCourseId)) {
+      pp = await PaymentProgress.findOne({ enrolledCourseId: enrolledCourseId });
+    }
+    if (!pp && courseId && mongoose.isValidObjectId(courseId)) {
+      pp = await PaymentProgress.findOne({ studentId, courseId });
+    }
+
+    if (!pp) {
+      const e = new Error("Payment record not found");
+      e.status = 404;
+      throw e;
+    }
+
+    // Normalize to FULL flow
+    pp.paymentType = "full";
+    // In full flow we consider the single payment equals totalAmount
+    const total = Number(pp.totalAmount || 0);
+    pp.totalPaid = total;
+    pp.balanceAmount = 0;
+
+    // Ensure EnrolledCourse exists & sync
+    let ec =
+      (pp.enrolledCourseId &&
+        (await EnrolledCourse.findById(pp.enrolledCourseId))) ||
+      (await EnrolledCourse.findOne({
+        studentId: pp.studentId,
+        courseId: pp.courseId,
+      }));
+
+    if (!ec) {
+      ec = new EnrolledCourse({
+        studentId: pp.studentId,
+        courseId: pp.courseId,
+        paymentId: pp.paymentId || razorpay_order_id, // store RP order id
+        paymentStatus: "paid",
+        paymentType: "fully paid",
+        amountPaid: total,
+        enrolledAt: new Date(),
+      });
+    } else {
+      ec.paymentStatus = "paid";
+      ec.paymentType = "fully paid";
+      ec.amountPaid = total;
+      if (!ec.paymentId) ec.paymentId = pp.paymentId || razorpay_order_id;
+    }
+
+    await ec.save();
+    if (!pp.enrolledCourseId) {
+      pp.enrolledCourseId = ec._id;
+    }
+    await pp.save();
+
+    // Keep Student.courseEnrolled list updated
+    await Student.updateOne(
+      { _id: pp.studentId, courseEnrolled: { $ne: ec._id } },
+      { $push: { courseEnrolled: ec._id } }
+    );
+
+    return res.json({
+      message: "Full payment verified",
+      razorpay_order_id,
+      razorpay_payment_id,
+      enrolledCourse: ec,
+      paymentProgress: pp,
+    });
+  } catch (err) {
+    console.error("full/verify error:", err);
+    return res
+      .status(err.status || 500)
+      .json({ message: err.message || "Failed to verify full payment" });
+  }
+};
