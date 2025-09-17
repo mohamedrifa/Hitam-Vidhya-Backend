@@ -1,8 +1,8 @@
 // controllers/attendance.controller.js
 const mongoose = require("mongoose");
 const Attendance = require("../models/Attendance");
-const EnrolledCourse = require("../models/ec"); // the "enrollment" doc (student+course)
-const Student = require("../models/st");
+const EnrolledCourse = require("../models/EnrolledCourse"); // the "enrollment" doc (student+course)
+const Student = require("../models/Student");
 const Course = require("../models/course"); // optional, only if you want to project course fields
 
 function dayRangeUTC(isoDateStr) {

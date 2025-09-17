@@ -2,10 +2,10 @@
 // npm i puppeteer
 const mongoose = require("mongoose");
 const razorpay = require("../config/razorpay");
-const Student = require("../models/st");
+const Student = require("../models/Student");
 const Course = require("../models/course");
-const EnrolledCourse = require("../models/ec");
-const PaymentProgress = require("../models/pp");
+const EnrolledCourse = require("../models/EnrolledCourse");
+const PaymentProgress = require("../models/PaymentProgress");
 const crypto = require('crypto');
 const KEY_ID = process.env.RAZORPAY_KEY_ID;
 const KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
@@ -831,7 +831,7 @@ exports.verifyEmiPayment = async (req, res) => {
     // Ensure enrolledCourse exists and sync
     let enrolled = ec;
     if (!enrolled) {
-      enrolled = new (require('../models/ec'))({
+      enrolled = new (require('../models/EnrolledCourse'))({
         studentId: pp.studentId,
         courseId: pp.courseId,
         paymentId: pp.paymentId, // Razorpay order id for the plan

@@ -10,10 +10,10 @@ require('dotenv').config();
 // Models
 const Instructor = require('../models/instructor');
 const OTP = require('../models/otp');
-const Student = require('../models/st');
-const EnrolledCourse = require('../models/ec');
+const Student = require('../models/Student');
+const EnrolledCourse = require('../models/EnrolledCourse');
 const Course = require('../models/course');
-const StudentProgress = require('../models/sp');
+const StudentProgress = require('../models/StudentProgress');
 
 const imagekit = new ImageKit({
   publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
