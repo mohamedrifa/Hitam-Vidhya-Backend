@@ -10,7 +10,7 @@ require('dotenv').config();
 // Models
 const Instructor = require('../models/instructor');
 const OTP = require('../models/otp');
-const Student = require('../models/yy');
+const Student = require('../models/Student');
 const EnrolledCourse = require('../models/EnrolledCourse');
 const Course = require('../models/course');
 const StudentProgress = require('../models/StudentProgress');
