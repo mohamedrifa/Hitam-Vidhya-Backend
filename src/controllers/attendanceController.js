@@ -1,7 +1,7 @@
 // controllers/attendance.controller.js
 const mongoose = require("mongoose");
 const Attendance = require("../models/Attendance");
-const EnrolledCourse = require("../models/hh"); // the "enrollment" doc (student+course)
+const EnrolledCourse = require("../models/EnrolledCourse"); // the "enrollment" doc (student+course)
 const Student = require("../models/Student");
 const Course = require("../models/course"); // optional, only if you want to project course fields
 
