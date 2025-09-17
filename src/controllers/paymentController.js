@@ -4,7 +4,7 @@ const mongoose = require("mongoose");
 const razorpay = require("../config/razorpay");
 const Student = require("../models/Student");
 const Course = require("../models/course");
-const EnrolledCourse = require("../models/EnrolledCourse");
+const EnrolledCourse = require("../models/hh");
 const PaymentProgress = require("../models/PaymentProgress");
 const crypto = require('crypto');
 const KEY_ID = process.env.RAZORPAY_KEY_ID;
@@ -831,7 +831,7 @@ exports.verifyEmiPayment = async (req, res) => {
     // Ensure enrolledCourse exists and sync
     let enrolled = ec;
     if (!enrolled) {
-      enrolled = new (require('../models/EnrolledCourse'))({
+      enrolled = new (require('../models/hh'))({
         studentId: pp.studentId,
         courseId: pp.courseId,
         paymentId: pp.paymentId, // Razorpay order id for the plan
