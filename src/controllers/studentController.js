@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const crypto = require('crypto');
 const ImageKit = require('imagekit');
 
-const Student = require('../models/Students');
+const Student = require('../models/yy');
 const Enquiry = require('../models/enquiry');
 const EnrolledCourse = require('../models/EnrolledCourse');
 const Course = require('../models/course');

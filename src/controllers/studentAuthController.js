@@ -2,7 +2,7 @@
 const nodemailer = require('nodemailer');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const Student = require('../models/Students');
+const Student = require('../models/yy');
 const OTP = require('../models/otp');
 require("dotenv").config();
 
