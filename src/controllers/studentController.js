@@ -3,12 +3,12 @@ const mongoose = require('mongoose');
 const crypto = require('crypto');
 const ImageKit = require('imagekit');
 
-const Student = require('../models/Student');
+const Student = require('../models/student');
 const Enquiry = require('../models/enquiry');
-const EnrolledCourse = require('../models/EnrolledCourse');
+const EnrolledCourse = require('../models/enrolledCourse');
 const Course = require('../models/course');
-const PaymentProgress = require("../models/PaymentProgress");
-const StudentProgress = require("../models/StudentProgress");
+const PaymentProgress = require("../models/paymentProgress");
+const StudentProgress = require("../models/studentProgress");
 const Attendance = require("../models/Attendance");
 const { log } = require('console');
 
