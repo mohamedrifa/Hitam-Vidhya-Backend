@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const Student = require('../models/student');
+const Student = require('../models/st');
 
 const authenticateStudent = async (req, res, next) => {
   try {
